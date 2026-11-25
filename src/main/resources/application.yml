@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: ${APP_NAME:learn-app}
+
+server:
+  port: ${SERVER_PORT:8081}
+
+app:
+  version: ${APP_VERSION:0.0.1-SNAPSHOT}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

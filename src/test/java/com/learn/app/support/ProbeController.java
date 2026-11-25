@@ -1,0 +1,46 @@
+package com.learn.app.support;
+
+import com.learn.app.common.ApiResponse;
+import com.learn.app.common.BusinessException;
+import com.learn.app.common.ErrorCode;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 仅用于测试的探针控制器，随测试类路径加载，不进入生产包。
+ *
+ * <p>它只提供 api-convention 验收所需的最小输入：成功、受控异常、未捕获异常、参数校验。
+ */
+@RestController
+@RequestMapping("/api/probe")
+public class ProbeController {
+
+    public record Value(String value) {}
+
+    public record CreateRequest(@NotBlank(message = "名称不能为空") String name) {}
+
+    @GetMapping("/ok")
+    public ApiResponse<Value> ok() {
+        return ApiResponse.ok(new Value("hello"));
+    }
+
+    @GetMapping("/business")
+    public ApiResponse<Void> business() {
+        throw new BusinessException(ErrorCode.INVALID_PARAM, "名称不合法");
+    }
+
+    @GetMapping("/boom")
+    public ApiResponse<Void> boom() {
+        throw new IllegalStateException("boom: select * from user_secret");
+    }
+
+    @PostMapping("/validate")
+    public ApiResponse<Void> validate(@Valid @RequestBody CreateRequest request) {
+        return ApiResponse.ok(null);
+    }
+}

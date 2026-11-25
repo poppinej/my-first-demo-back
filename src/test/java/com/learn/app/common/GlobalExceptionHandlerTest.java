@@ -1,0 +1,93 @@
+package com.learn.app.common;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** 验收 api-convention：统一响应结构与错误语义。 */
+@SpringBootTest
+@AutoConfigureMockMvc
+class GlobalExceptionHandlerTest {
+
+    @Autowired private MockMvc mockMvc;
+
+    @Test
+    @DisplayName("成功响应使用 {code,message,data} 结构")
+    void successUsesUnifiedStructure() throws Exception {
+        mockMvc.perform(get("/api/probe/ok"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").isNotEmpty())
+                .andExpect(jsonPath("$.data.value").value("hello"));
+    }
+
+    @Test
+    @DisplayName("受控业务异常映射为对应 HTTP 状态与非 0 code")
+    void businessExceptionMapsToStatusAndCode() throws Exception {
+        mockMvc.perform(get("/api/probe/business"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.message").value("名称不合法"));
+    }
+
+    @Test
+    @DisplayName("未捕获异常返回 500 与通用错误码")
+    void unexpectedExceptionReturnsInternalError() throws Exception {
+        mockMvc.perform(get("/api/probe/boom"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(50000));
+    }
+
+    @Test
+    @DisplayName("未知路径返回统一错误体而非默认错误页")
+    void unknownPathReturnsUnifiedBody() throws Exception {
+        mockMvc.perform(get("/api/not-exists"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value(40400))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("参数校验失败返回字段级错误")
+    void validationFailureListsField() throws Exception {
+        mockMvc.perform(
+                        post("/api/probe/validate")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.data[0].field").value("name"));
+    }
+
+    @Test
+    @DisplayName("容器级错误端点也返回统一响应体")
+    void errorEndpointReturnsUnifiedBody() throws Exception {
+        mockMvc.perform(get("/error"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(50000))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("500 响应不泄漏异常类名、堆栈与 SQL 片段")
+    void unexpectedExceptionResponseHasNoInternals() throws Exception {
+        mockMvc.perform(get("/api/probe/boom"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().string(not(containsString("IllegalStateException"))))
+                .andExpect(content().string(not(containsString("select * from"))))
+                .andExpect(content().string(not(containsString("com.learn.app"))));
+    }
+}

@@ -1,0 +1,19 @@
+# Maven 构建产物
+target/
+*.class
+*.jar
+*.war
+.flattened-pom.xml
+
+# 本地日志与临时文件
+*.log
+
+# 环境与密钥（绝不提交）
+.env
+.env.*
+*.pem
+*.key
+
+# 编辑器
+.idea/
+.DS_Store
