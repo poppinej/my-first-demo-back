@@ -1,0 +1,34 @@
+[
+  {
+    "id": "winter-promo",
+    "title": "冬季特惠：温泉滑雪套餐",
+    "imageUrl": "/ops/ops-card-autumn.jpg",
+    "linkUrl": "https://example.com/ops/winter",
+    "status": "hidden",
+    "sortOrder": 0
+  },
+  {
+    "id": "spring-outing",
+    "title": "春日踏青：江南古镇三日游",
+    "imageUrl": "/ops/ops-card-spring.jpg",
+    "linkUrl": "https://example.com/ops/spring",
+    "status": "active",
+    "sortOrder": 1
+  },
+  {
+    "id": "summer-escape",
+    "title": "避暑指南：高原湖泊与草原",
+    "imageUrl": "/ops/ops-card-summer.jpg",
+    "linkUrl": "https://example.com/ops/summer",
+    "status": "active",
+    "sortOrder": 2
+  },
+  {
+    "id": "autumn-view",
+    "title": "秋色地图：红叶与梯田",
+    "imageUrl": "/ops/ops-card-autumn.jpg",
+    "linkUrl": "https://example.com/ops/autumn",
+    "status": "active",
+    "sortOrder": 3
+  }
+]
