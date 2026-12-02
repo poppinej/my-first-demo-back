@@ -1,0 +1,92 @@
+[
+  {
+    "id": "a1",
+    "name": "景点一",
+    "imageUrl": "/attractions/a1.jpg",
+    "rating": 4.9,
+    "url": "https://example.com/attractions/a1",
+    "city": "beijing",
+    "topic": "history"
+  },
+  {
+    "id": "a2",
+    "name": "景点二",
+    "imageUrl": "/attractions/a2.jpg",
+    "rating": 4.8,
+    "url": "https://example.com/attractions/a2",
+    "city": "beijing",
+    "topic": "history"
+  },
+  {
+    "id": "a3",
+    "name": "景点三",
+    "imageUrl": "/attractions/a3.jpg",
+    "rating": 4.8,
+    "url": "https://example.com/attractions/a3",
+    "city": "beijing",
+    "topic": "food"
+  },
+  {
+    "id": "a4",
+    "name": "景点四",
+    "imageUrl": "/attractions/a4.jpg",
+    "rating": 4.7,
+    "url": "https://example.com/attractions/a4",
+    "city": "shanghai",
+    "topic": "city-walk"
+  },
+  {
+    "id": "a5",
+    "name": "景点五",
+    "imageUrl": "/attractions/a5.jpg",
+    "rating": 4.6,
+    "url": "https://example.com/attractions/a5",
+    "city": "chengdu",
+    "topic": "nature"
+  },
+  {
+    "id": "a6",
+    "name": "景点六",
+    "imageUrl": "/attractions/a6.jpg",
+    "rating": 4.5,
+    "url": "https://example.com/attractions/a6",
+    "city": "xian",
+    "topic": "history"
+  },
+  {
+    "id": "a7",
+    "name": "景点七",
+    "imageUrl": "/attractions/a7.jpg",
+    "rating": 4.4,
+    "url": "https://example.com/attractions/a7",
+    "city": "hangzhou",
+    "topic": "nature"
+  },
+  {
+    "id": "a8",
+    "name": "景点八",
+    "imageUrl": "/attractions/a8.jpg",
+    "rating": 4.3,
+    "url": "https://example.com/attractions/a8",
+    "city": "chengdu",
+    "topic": "food"
+  },
+  {
+    "id": "a9",
+    "name": "景点九",
+    "imageUrl": "/attractions/a9.jpg",
+    "rating": 4.2,
+    "url": "https://example.com/attractions/a9",
+    "city": "beijing",
+    "topic": "city-walk"
+  },
+  {
+    "id": "a10",
+    "name": "景点十",
+    "imageUrl": "/attractions/a10.jpg",
+    "rating": 4.1,
+    "url": "https://example.com/attractions/a10",
+    "city": "shanghai",
+    "topic": "history"
+  }
+]

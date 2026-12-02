@@ -20,10 +20,14 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** 验收首页数据端点：运营卡片契约与热门帖子契约。 */
+/** 验收首页数据端点：运营卡片、热门帖子与热门景点契约。 */
 @SpringBootTest
 @AutoConfigureMockMvc
-@TestPropertySource(properties = "app.hot-posts.location=classpath:hot-posts-test.json")
+@TestPropertySource(
+        properties = {
+            "app.hot-posts.location=classpath:hot-posts-test.json",
+            "app.attractions.location=classpath:attractions-test.json"
+        })
 class HomeControllerTest {
 
     /** 固定当前时间，保证近 7 日窗口断言稳定。 */
@@ -109,6 +113,59 @@ class HomeControllerTest {
     @DisplayName("GET /api/home/hot-posts 非 kebab-case 城市返回 400")
     void rejectsInvalidCityPattern() throws Exception {
         mockMvc.perform(get("/api/home/hot-posts").param("city", "Not_A_City"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.message", containsString("city")));
+    }
+
+    @Test
+    @DisplayName("GET /api/home/attractions 默认返回评分 TOP8，内部字段不下发")
+    void listsDefaultAttractions() throws Exception {
+        mockMvc.perform(get("/api/home/attractions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("ok"))
+                .andExpect(jsonPath("$.data", hasSize(8)))
+                .andExpect(jsonPath("$.data[0].id").value("a1"))
+                .andExpect(jsonPath("$.data[0].name").isNotEmpty())
+                .andExpect(jsonPath("$.data[0].imageUrl").value("/attractions/a1.jpg"))
+                .andExpect(jsonPath("$.data[0].rating").value(4.9))
+                .andExpect(jsonPath("$.data[0].url").isNotEmpty())
+                .andExpect(jsonPath("$.data[0].*", hasSize(5)))
+                .andExpect(jsonPath("$.data[0].city").doesNotExist())
+                .andExpect(jsonPath("$.data[0].topic").doesNotExist())
+                .andExpect(jsonPath("$.data[7].id").value("a8"));
+    }
+
+    @Test
+    @DisplayName("GET /api/home/attractions 按城市过滤，数据不足返回实际条数")
+    void filtersAttractionsByCity() throws Exception {
+        mockMvc.perform(get("/api/home/attractions").param("city", "chengdu"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(2)))
+                .andExpect(jsonPath("$.data[0].id").value("a5"))
+                .andExpect(jsonPath("$.data[1].id").value("a8"));
+
+        mockMvc.perform(get("/api/home/attractions").param("city", "atlantis"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("GET /api/home/attractions 参数越界返回 400 与 40000")
+    void rejectsOutOfRangeAttractionLimit() throws Exception {
+        mockMvc.perform(get("/api/home/attractions").param("limit", "999"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.message", containsString("limit")))
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    @DisplayName("GET /api/home/attractions 非 kebab-case 城市返回 400")
+    void rejectsInvalidAttractionCityPattern() throws Exception {
+        mockMvc.perform(get("/api/home/attractions").param("city", "Not_A_City"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40000))
                 .andExpect(jsonPath("$.message", containsString("city")));

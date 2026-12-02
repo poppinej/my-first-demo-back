@@ -1,0 +1,92 @@
+[
+  {
+    "id": "forbidden-city-palace",
+    "name": "故宫博物院",
+    "imageUrl": "/attractions/attraction-1.jpg",
+    "rating": 4.9,
+    "url": "https://example.com/attractions/forbidden-city-palace",
+    "city": "beijing",
+    "topic": "history"
+  },
+  {
+    "id": "terracotta-warriors",
+    "name": "秦始皇兵马俑",
+    "imageUrl": "/attractions/attraction-4.jpg",
+    "rating": 4.9,
+    "url": "https://example.com/attractions/terracotta-warriors",
+    "city": "xian",
+    "topic": "history"
+  },
+  {
+    "id": "great-wall-mutianyu",
+    "name": "慕田峪长城",
+    "imageUrl": "/attractions/attraction-2.jpg",
+    "rating": 4.8,
+    "url": "https://example.com/attractions/great-wall-mutianyu",
+    "city": "beijing",
+    "topic": "history"
+  },
+  {
+    "id": "west-lake-hangzhou",
+    "name": "杭州西湖",
+    "imageUrl": "/attractions/attraction-3.jpg",
+    "rating": 4.8,
+    "url": "https://example.com/attractions/west-lake-hangzhou",
+    "city": "hangzhou",
+    "topic": "nature"
+  },
+  {
+    "id": "bund-night-walk",
+    "name": "上海外滩",
+    "imageUrl": "/attractions/attraction-1.jpg",
+    "rating": 4.7,
+    "url": "https://example.com/attractions/bund-night-walk",
+    "city": "shanghai",
+    "topic": "city-walk"
+  },
+  {
+    "id": "chengdu-panda-base",
+    "name": "成都大熊猫繁育研究基地",
+    "imageUrl": "/attractions/attraction-2.jpg",
+    "rating": 4.7,
+    "url": "https://example.com/attractions/chengdu-panda-base",
+    "city": "chengdu",
+    "topic": "nature"
+  },
+  {
+    "id": "huashan-peak",
+    "name": "华山",
+    "imageUrl": "/attractions/attraction-3.jpg",
+    "rating": 4.6,
+    "url": "https://example.com/attractions/huashan-peak",
+    "city": "xian",
+    "topic": "nature"
+  },
+  {
+    "id": "nanluoguxiang-hutong",
+    "name": "南锣鼓巷",
+    "imageUrl": "/attractions/attraction-4.jpg",
+    "rating": 4.5,
+    "url": "https://example.com/attractions/nanluoguxiang-hutong",
+    "city": "beijing",
+    "topic": "city-walk"
+  },
+  {
+    "id": "chengdu-hotpot-street",
+    "name": "成都火锅一条街",
+    "imageUrl": "/attractions/attraction-1.jpg",
+    "rating": 4.4,
+    "url": "https://example.com/attractions/chengdu-hotpot-street",
+    "city": "chengdu",
+    "topic": "food"
+  },
+  {
+    "id": "shanghai-yuyuan",
+    "name": "上海豫园",
+    "imageUrl": "/attractions/attraction-2.jpg",
+    "rating": 4.3,
+    "url": "https://example.com/attractions/shanghai-yuyuan",
+    "city": "shanghai",
+    "topic": "history"
+  }
+]
