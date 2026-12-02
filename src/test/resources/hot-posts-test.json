@@ -1,0 +1,72 @@
+[
+  {
+    "id": "p1",
+    "title": "北京美食热帖",
+    "source": "reddit",
+    "heatScore": 100,
+    "url": "https://example.com/posts/p1",
+    "publishedAt": "2026-12-01T00:00:00Z",
+    "city": "beijing",
+    "topic": "food"
+  },
+  {
+    "id": "p2",
+    "title": "成都美食热帖",
+    "source": "youtube",
+    "heatScore": 90,
+    "url": "https://example.com/posts/p2",
+    "publishedAt": "2026-11-30T00:00:00Z",
+    "city": "chengdu",
+    "topic": "food"
+  },
+  {
+    "id": "p3",
+    "title": "北京历史热帖",
+    "source": "reddit",
+    "heatScore": 80,
+    "url": "https://example.com/posts/p3",
+    "publishedAt": "2026-11-29T00:00:00Z",
+    "city": "beijing",
+    "topic": "history"
+  },
+  {
+    "id": "p4",
+    "title": "上海自然热帖",
+    "source": "reddit",
+    "heatScore": 70,
+    "url": "https://example.com/posts/p4",
+    "publishedAt": "2026-11-28T00:00:00Z",
+    "city": "shanghai",
+    "topic": "nature"
+  },
+  {
+    "id": "p5",
+    "title": "西安城市漫步热帖",
+    "source": "youtube",
+    "heatScore": 60,
+    "url": "https://example.com/posts/p5",
+    "publishedAt": "2026-11-27T00:00:00Z",
+    "city": "xian",
+    "topic": "city-walk"
+  },
+  {
+    "id": "p6-expired",
+    "title": "成都过期高热帖",
+    "source": "reddit",
+    "heatScore": 999,
+    "url": "https://example.com/posts/p6",
+    "publishedAt": "2026-11-20T00:00:00Z",
+    "city": "chengdu",
+    "topic": "food"
+  },
+  {
+    "id": "p7",
+    "title": "北京美食低热帖",
+    "source": "reddit",
+    "heatScore": 50,
+    "url": "https://example.com/posts/p7",
+    "publishedAt": "2026-11-26T00:00:00Z",
+    "city": "beijing",
+    "topic": "food"
+  }
+]

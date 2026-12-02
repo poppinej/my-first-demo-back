@@ -1,6 +1,8 @@
 package com.learn.app.common;
 
+import jakarta.validation.ConstraintViolationException;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -32,6 +34,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ErrorCode errorCode = exception.errorCode();
         return ResponseEntity.status(errorCode.status())
                 .body(ApiResponse.<Void>error(errorCode.code(), exception.getMessage(), null));
+    }
+
+    /** 方法参数校验失败（如 @Min/@Pattern）：转为可选展示的参数级错误。 */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleConstraintViolation(
+            ConstraintViolationException exception) {
+        String message =
+                exception.getConstraintViolations().stream()
+                        .map(
+                                violation ->
+                                        violation.getPropertyPath() + " " + violation.getMessage())
+                        .sorted()
+                        .collect(Collectors.joining("；"));
+        return ResponseEntity.status(ErrorCode.INVALID_PARAM.status())
+                .body(ApiResponse.<Void>error(ErrorCode.INVALID_PARAM.code(), message, null));
     }
 
     /** 参数校验失败：返回字段级明细，便于前端直接标红。 */

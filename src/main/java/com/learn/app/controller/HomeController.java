@@ -1,25 +1,61 @@
 package com.learn.app.controller;
 
 import com.learn.app.common.ApiResponse;
+import com.learn.app.config.HotPostCatalog;
 import com.learn.app.config.OpsCardCatalog;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 首页数据接口：目前仅提供运营卡片，过滤/排序/裁剪由 {@link OpsCardCatalog} 完成。 */
+/**
+ * 首页数据接口：运营卡片与热门帖子，过滤/排序/裁剪由各自目录完成。
+ *
+ * <p>参数级约束由方法级校验处理，失败时统一映射为 400 + 40000。
+ */
+@Validated
 @RestController
 @RequestMapping("/api/home")
 public class HomeController {
 
-    private final OpsCardCatalog opsCardCatalog;
+    /** kebab-case 标识：城市与主题共用同一约束。 */
+    private static final String KEBAB_CASE = "^[a-z0-9]+(-[a-z0-9]+)*$";
 
-    public HomeController(OpsCardCatalog opsCardCatalog) {
+    private final OpsCardCatalog opsCardCatalog;
+    private final HotPostCatalog hotPostCatalog;
+
+    public HomeController(OpsCardCatalog opsCardCatalog, HotPostCatalog hotPostCatalog) {
         this.opsCardCatalog = opsCardCatalog;
+        this.hotPostCatalog = hotPostCatalog;
     }
 
     @GetMapping("/ops-cards")
     public ApiResponse<List<OpsCardDTO>> opsCards() {
         return ApiResponse.ok(opsCardCatalog.list());
+    }
+
+    /** 热门帖子：默认近 7 日、TOP5，可按城市/主题过滤。 */
+    @GetMapping("/hot-posts")
+    public ApiResponse<List<PostSummaryDTO>> hotPosts(
+            @RequestParam(defaultValue = "7")
+                    @Min(value = 1, message = "必须在 1 到 30 之间")
+                    @Max(value = 30, message = "必须在 1 到 30 之间")
+                    int days,
+            @RequestParam(defaultValue = "5")
+                    @Min(value = 1, message = "必须在 1 到 50 之间")
+                    @Max(value = 50, message = "必须在 1 到 50 之间")
+                    int limit,
+            @RequestParam(required = false)
+                    @Pattern(regexp = KEBAB_CASE, message = "必须是 kebab-case 标识")
+                    String city,
+            @RequestParam(required = false)
+                    @Pattern(regexp = KEBAB_CASE, message = "必须是 kebab-case 标识")
+                    String topic) {
+        return ApiResponse.ok(hotPostCatalog.list(days, limit, city, topic));
     }
 }

@@ -1,21 +1,41 @@
 package com.learn.app.controller;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** 验收 homepage-ops-cards：端点契约、内部字段不下发与配置驱动的输出。 */
+/** 验收首页数据端点：运营卡片契约与热门帖子契约。 */
 @SpringBootTest
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "app.hot-posts.location=classpath:hot-posts-test.json")
 class HomeControllerTest {
+
+    /** 固定当前时间，保证近 7 日窗口断言稳定。 */
+    @TestConfiguration
+    static class FixedClockConfig {
+
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC);
+        }
+    }
 
     @Autowired private MockMvc mockMvc;
 
@@ -35,5 +55,62 @@ class HomeControllerTest {
                 .andExpect(jsonPath("$.data[0].status").doesNotExist())
                 .andExpect(jsonPath("$.data[0].sortOrder").doesNotExist())
                 .andExpect(jsonPath("$.data[?(@.id == 'winter-promo')]").isEmpty());
+    }
+
+    @Test
+    @DisplayName("GET /api/home/hot-posts 默认返回近 7 日热度 TOP5，内部字段不下发")
+    void listsDefaultHotPosts() throws Exception {
+        mockMvc.perform(get("/api/home/hot-posts"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("ok"))
+                .andExpect(jsonPath("$.data", hasSize(5)))
+                .andExpect(jsonPath("$.data[0].id").value("p1"))
+                .andExpect(jsonPath("$.data[0].source").value("reddit"))
+                .andExpect(jsonPath("$.data[0].heatScore").value(100))
+                .andExpect(jsonPath("$.data[0].*", hasSize(5)))
+                .andExpect(jsonPath("$.data[0].publishedAt").doesNotExist())
+                .andExpect(jsonPath("$.data[0].city").doesNotExist())
+                .andExpect(jsonPath("$.data[0].topic").doesNotExist())
+                .andExpect(jsonPath("$.data[4].id").value("p5"))
+                .andExpect(jsonPath("$.data[?(@.id == 'p6-expired')]").isEmpty());
+    }
+
+    @Test
+    @DisplayName("GET /api/home/hot-posts 按城市过滤，无匹配返回空数组")
+    void filtersHotPostsByCity() throws Exception {
+        mockMvc.perform(get("/api/home/hot-posts").param("city", "chengdu"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].id").value("p2"));
+
+        mockMvc.perform(get("/api/home/hot-posts").param("city", "atlantis"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("GET /api/home/hot-posts 参数越界返回 400 与 40000")
+    void rejectsOutOfRangeHotPostParams() throws Exception {
+        mockMvc.perform(get("/api/home/hot-posts").param("limit", "999"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.message", containsString("limit")))
+                .andExpect(jsonPath("$.data").isEmpty());
+
+        mockMvc.perform(get("/api/home/hot-posts").param("days", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.message", containsString("days")));
+    }
+
+    @Test
+    @DisplayName("GET /api/home/hot-posts 非 kebab-case 城市返回 400")
+    void rejectsInvalidCityPattern() throws Exception {
+        mockMvc.perform(get("/api/home/hot-posts").param("city", "Not_A_City"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.message", containsString("city")));
     }
 }
