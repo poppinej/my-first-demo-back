@@ -186,6 +186,21 @@ public class AuthService {
     }
 
     /**
+     * 登出。任意凭证状态都不拒绝：空或未知 refresh 静默返回，有效 refresh 则撤销其所属轮换链。
+     *
+     * <p>不校验账号状态：锁定、未验证与已注销的会话同样必须能退出，否则用户会被困在登录态。
+     */
+    public void logout(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            return;
+        }
+        refreshTokens
+                .findByHash(sha256(rawRefreshToken))
+                .ifPresent(
+                        record -> refreshTokens.revokeFamily(record.familyId(), clock.instant()));
+    }
+
+    /**
      * 当前用户。状态每次按 {@code sub} 从存储读取，token 载荷不参与状态判定。
      *
      * <p>凭证无效与账号已注销都收敛为同一个 401；离开 {@code active} 的账号按状态返回 403 或 423。

@@ -69,6 +69,23 @@ public class AuthController {
         }
     }
 
+    /**
+     * 登出。任意凭证状态都返回 200：不校验账号状态与 access，只撤销 refresh 族并下发两枚清除型 cookie。
+     *
+     * <p>不交给全局异常出口：清除型 cookie 必须随成功响应下发，这里无条件构造 200。
+     */
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(
+            @CookieValue(name = AuthCookies.REFRESH_NAME, required = false) String refreshToken,
+            HttpServletRequest httpRequest) {
+        authService.logout(refreshToken);
+        boolean secure = cookies.isSecureRequest(httpRequest);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookies.clearedAccess(secure).toString())
+                .header(HttpHeaders.SET_COOKIE, cookies.clearedRefresh(secure).toString())
+                .body(ApiResponse.ok(null));
+    }
+
     /** 当前用户。401 只清 access，refresh 必须留着——否则一次 access 过期就等于登出。 */
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<Object>> me(
