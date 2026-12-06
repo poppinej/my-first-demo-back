@@ -1,8 +1,9 @@
 package com.learn.app.common;
 
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -28,27 +29,29 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    /** 受控业务异常：HTTP 状态与错误码都来自 {@link ErrorCode}。 */
+    /** 受控业务异常：HTTP 状态与错误码都来自 {@link ErrorCode}，{@code data} 原样透出。 */
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException exception) {
+    public ResponseEntity<ApiResponse<Object>> handleBusiness(BusinessException exception) {
         ErrorCode errorCode = exception.errorCode();
         return ResponseEntity.status(errorCode.status())
-                .body(ApiResponse.<Void>error(errorCode.code(), exception.getMessage(), null));
+                .body(
+                        ApiResponse.error(
+                                errorCode.code(), exception.getMessage(), exception.data()));
     }
 
-    /** 方法参数校验失败（如 @Min/@Pattern）：转为可选展示的参数级错误。 */
+    /** 方法参数校验失败（如 @Min/@Pattern）：同样转为 data.fields，与其他参数错误同形。 */
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ApiResponse<Void>> handleConstraintViolation(
+    public ResponseEntity<ApiResponse<FieldViolationPayload>> handleConstraintViolation(
             ConstraintViolationException exception) {
-        String message =
+        List<FieldViolation> violations =
                 exception.getConstraintViolations().stream()
-                        .map(
-                                violation ->
-                                        violation.getPropertyPath() + " " + violation.getMessage())
-                        .sorted()
-                        .collect(Collectors.joining("；"));
+                        .map(this::toViolation)
+                        .sorted(Comparator.comparing(FieldViolation::field))
+                        .toList();
         return ResponseEntity.status(ErrorCode.INVALID_PARAM.status())
-                .body(ApiResponse.<Void>error(ErrorCode.INVALID_PARAM.code(), message, null));
+                .body(
+                        ApiResponse.error(
+                                ErrorCode.INVALID_PARAM, new FieldViolationPayload(violations)));
     }
 
     /** 参数校验失败：返回字段级明细，便于前端直接标红。 */
@@ -64,7 +67,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         .toList();
         return ResponseEntity.status(ErrorCode.INVALID_PARAM.status())
                 .headers(headers)
-                .body(ApiResponse.error(ErrorCode.INVALID_PARAM, violations));
+                .body(
+                        ApiResponse.error(
+                                ErrorCode.INVALID_PARAM, new FieldViolationPayload(violations)));
     }
 
     /** MVC 标准异常（404、405、415、请求体不可读等）统一转成响应体。 */
@@ -95,13 +100,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return new FieldViolation(error.getField(), error.getDefaultMessage());
     }
 
+    /** 方法参数校验的路径是「方法名.参数名」，对外只保留叶子段作为字段名。 */
+    private FieldViolation toViolation(ConstraintViolation<?> violation) {
+        String path = violation.getPropertyPath().toString();
+        int lastDot = path.lastIndexOf('.');
+        return new FieldViolation(
+                lastDot >= 0 ? path.substring(lastDot + 1) : path, violation.getMessage());
+    }
+
+    /** 把 MVC 标准异常的状态映射到同段位的错误码，未覆盖的状态回落通用码。 */
     private ErrorCode toErrorCode(HttpStatusCode statusCode) {
-        if (statusCode.value() == HttpStatus.NOT_FOUND.value()) {
-            return ErrorCode.NOT_FOUND;
-        }
-        if (statusCode.is4xxClientError()) {
-            return ErrorCode.INVALID_PARAM;
-        }
-        return ErrorCode.INTERNAL_ERROR;
+        return switch (statusCode.value()) {
+            case 401 -> ErrorCode.UNAUTHORIZED;
+            case 403 -> ErrorCode.FORBIDDEN;
+            case 404 -> ErrorCode.NOT_FOUND;
+            case 405 -> ErrorCode.METHOD_NOT_ALLOWED;
+            case 415 -> ErrorCode.UNSUPPORTED_MEDIA_TYPE;
+            case 423 -> ErrorCode.LOCKED;
+            default ->
+                    statusCode.is4xxClientError()
+                            ? ErrorCode.INVALID_PARAM
+                            : ErrorCode.INTERNAL_ERROR;
+        };
     }
 }

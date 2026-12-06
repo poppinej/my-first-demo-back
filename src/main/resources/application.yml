@@ -9,3 +9,6 @@ app:
   version: ${APP_VERSION:0.0.1-SNAPSHOT}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  auth:
+    # 唯一来源：部署环境注入。留空即启动失败，不会退化成临时密钥。
+    jwt-secret: ${AUTH_JWT_SECRET:}

@@ -1,6 +1,7 @@
 package com.learn.app.common;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -61,6 +62,25 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("不支持的方法返回 405 与 40500")
+    void unsupportedMethodReturnsMethodNotAllowedCode() throws Exception {
+        mockMvc.perform(get("/api/probe/validate"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value(40500));
+    }
+
+    @Test
+    @DisplayName("不支持的媒体类型返回 415 与 41500")
+    void unsupportedMediaTypeReturnsUnsupportedMediaTypeCode() throws Exception {
+        mockMvc.perform(
+                        post("/api/probe/validate")
+                                .contentType(MediaType.TEXT_PLAIN)
+                                .content("name=x"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value(41500));
+    }
+
+    @Test
     @DisplayName("参数校验失败返回字段级错误")
     void validationFailureListsField() throws Exception {
         mockMvc.perform(
@@ -69,7 +89,22 @@ class GlobalExceptionHandlerTest {
                                 .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40000))
-                .andExpect(jsonPath("$.data[0].field").value("name"));
+                .andExpect(jsonPath("$.data.fields[0].field").value("name"))
+                .andExpect(jsonPath("$.data.fields[0].message").value("名称不能为空"))
+                .andExpect(jsonPath("$.data.fields[0].*", hasSize(2)))
+                .andExpect(jsonPath("$.data[0]").doesNotExist())
+                .andExpect(jsonPath("$.message").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("方法参数校验失败同样返回 data.fields")
+    void constraintViolationAlsoListsFields() throws Exception {
+        mockMvc.perform(get("/api/probe/bounded").param("size", "99"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.data.fields[0].field", containsString("size")))
+                .andExpect(jsonPath("$.data.fields[0].*", hasSize(2)))
+                .andExpect(jsonPath("$.message").isNotEmpty());
     }
 
     @Test

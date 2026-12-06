@@ -1,0 +1,7 @@
+# 仅 dev profile 加载：本地联调用的种子账号。
+# 口令是公开的开发口令，只在这份文件里；生产环境没有 dev profile，取不到该值。
+app:
+  auth:
+    dev-seed:
+      email: ${DEV_SEED_EMAIL:demo@example.com}
+      password: ${DEV_SEED_PASSWORD:Password123}

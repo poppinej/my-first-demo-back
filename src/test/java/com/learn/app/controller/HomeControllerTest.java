@@ -100,13 +100,13 @@ class HomeControllerTest {
         mockMvc.perform(get("/api/home/hot-posts").param("limit", "999"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40000))
-                .andExpect(jsonPath("$.message", containsString("limit")))
-                .andExpect(jsonPath("$.data").isEmpty());
+                .andExpect(jsonPath("$.data.fields[0].field", containsString("limit")))
+                .andExpect(jsonPath("$.data.fields", hasSize(1)));
 
         mockMvc.perform(get("/api/home/hot-posts").param("days", "0"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40000))
-                .andExpect(jsonPath("$.message", containsString("days")));
+                .andExpect(jsonPath("$.data.fields[0].field", containsString("days")));
     }
 
     @Test
@@ -115,7 +115,7 @@ class HomeControllerTest {
         mockMvc.perform(get("/api/home/hot-posts").param("city", "Not_A_City"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40000))
-                .andExpect(jsonPath("$.message", containsString("city")));
+                .andExpect(jsonPath("$.data.fields[0].field", containsString("city")));
     }
 
     @Test
@@ -158,8 +158,8 @@ class HomeControllerTest {
         mockMvc.perform(get("/api/home/attractions").param("limit", "999"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40000))
-                .andExpect(jsonPath("$.message", containsString("limit")))
-                .andExpect(jsonPath("$.data").isEmpty());
+                .andExpect(jsonPath("$.data.fields[0].field", containsString("limit")))
+                .andExpect(jsonPath("$.data.fields", hasSize(1)));
     }
 
     @Test
@@ -168,6 +168,6 @@ class HomeControllerTest {
         mockMvc.perform(get("/api/home/attractions").param("city", "Not_A_City"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40000))
-                .andExpect(jsonPath("$.message", containsString("city")));
+                .andExpect(jsonPath("$.data.fields[0].field", containsString("city")));
     }
 }
