@@ -3,6 +3,7 @@ package com.learn.app.support;
 import com.learn.app.common.ApiResponse;
 import com.learn.app.common.BusinessException;
 import com.learn.app.common.ErrorCode;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -19,7 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
  * 仅用于测试的探针控制器，随测试类路径加载，不进入生产包。
  *
  * <p>它只提供 api-convention 验收所需的最小输入：成功、受控异常、未捕获异常、参数校验。
+ *
+ * <p>对契约隐藏：它是测试夹具，不是对外端点。
  */
+@Hidden
 @RestController
 @RequestMapping("/api/probe")
 @Validated

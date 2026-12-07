@@ -27,6 +27,7 @@
         <maven-enforcer.version>3.5.0</maven-enforcer.version>
         <!-- 未被 Spring Boot BOM 管理，显式锁定 -->
         <nimbus-jose-jwt.version>9.47</nimbus-jose-jwt.version>
+        <springdoc.version>2.8.17</springdoc.version>
     </properties>
 
     <dependencies>
@@ -48,6 +49,12 @@
             <groupId>com.nimbusds</groupId>
             <artifactId>nimbus-jose-jwt</artifactId>
             <version>${nimbus-jose-jwt.version}</version>
+        </dependency>
+        <!-- 只产出契约 JSON（starter-webmvc-api），不含 swagger-ui 静态资源 -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+            <version>${springdoc.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

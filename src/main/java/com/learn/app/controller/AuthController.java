@@ -1,6 +1,7 @@
 package com.learn.app.controller;
 
 import com.learn.app.auth.dto.AuthCredentialsRequest;
+import com.learn.app.auth.dto.AuthUserResponse;
 import com.learn.app.auth.security.AuthCookies;
 import com.learn.app.auth.service.AuthService;
 import com.learn.app.auth.verification.VerificationService;
@@ -45,7 +46,7 @@ public class AuthController {
     }
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<Object>> login(
+    public ResponseEntity<ApiResponse<Void>> login(
             @Valid @RequestBody AuthCredentialsRequest request, HttpServletRequest httpRequest) {
         AuthService.IssuedTokens issued = authService.login(request.email(), request.password());
         return session(issued, cookies.isSecureRequest(httpRequest));
@@ -57,7 +58,7 @@ public class AuthController {
      * <p>这里自行捕获而不交给全局出口，是因为只有续期端点的失败路径才允许清 refresh。
      */
     @PostMapping("/refresh")
-    public ResponseEntity<ApiResponse<Object>> refresh(
+    public ResponseEntity<ApiResponse<Void>> refresh(
             @CookieValue(name = AuthCookies.REFRESH_NAME, required = false) String refreshToken,
             HttpServletRequest httpRequest) {
         boolean secure = cookies.isSecureRequest(httpRequest);
@@ -68,7 +69,7 @@ public class AuthController {
                     .header(HttpHeaders.SET_COOKIE, cookies.clearedAccess(secure).toString())
                     .header(HttpHeaders.SET_COOKIE, cookies.clearedRefresh(secure).toString())
                     .body(
-                            ApiResponse.error(
+                            errorEnvelope(
                                     failure.errorCode().code(),
                                     failure.getMessage(),
                                     failure.data()));
@@ -94,12 +95,12 @@ public class AuthController {
 
     /** 当前用户。401 只清 access，refresh 必须留着——否则一次 access 过期就等于登出。 */
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<Object>> me(
+    public ResponseEntity<ApiResponse<AuthUserResponse>> me(
             @CookieValue(name = AuthCookies.ACCESS_NAME, required = false) String accessToken,
             HttpServletRequest httpRequest) {
         boolean secure = cookies.isSecureRequest(httpRequest);
         try {
-            return ResponseEntity.ok(ApiResponse.<Object>ok(authService.currentUser(accessToken)));
+            return ResponseEntity.ok(ApiResponse.ok(authService.currentUser(accessToken)));
         } catch (BusinessException failure) {
             ResponseEntity.BodyBuilder builder =
                     ResponseEntity.status(failure.errorCode().status());
@@ -107,12 +108,12 @@ public class AuthController {
                 builder.header(HttpHeaders.SET_COOKIE, cookies.clearedAccess(secure).toString());
             }
             return builder.body(
-                    ApiResponse.error(
+                    errorEnvelope(
                             failure.errorCode().code(), failure.getMessage(), failure.data()));
         }
     }
 
-    private <T> ResponseEntity<ApiResponse<T>> session(
+    private ResponseEntity<ApiResponse<Void>> session(
             AuthService.IssuedTokens issued, boolean secure) {
         return ResponseEntity.ok()
                 .header(
@@ -122,5 +123,15 @@ public class AuthController {
                         HttpHeaders.SET_COOKIE,
                         cookies.refresh(issued.refreshToken(), secure).toString())
                 .body(ApiResponse.ok(null));
+    }
+
+    /**
+     * 错误分支的 {@code data} 形态随错误码而异（{@code null} 或 {@code retryAfterSeconds}），而契约只描述成功载荷。
+     *
+     * <p>这里用原始类型赋值避开运行期 checkcast：载荷原样传递，不因类型收窄而被替换或抛错。
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static <T> ApiResponse<T> errorEnvelope(int code, String message, Object data) {
+        return (ApiResponse) ApiResponse.error(code, message, data);
     }
 }

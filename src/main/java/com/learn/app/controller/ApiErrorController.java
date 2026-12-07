@@ -2,6 +2,7 @@ package com.learn.app.controller;
 
 import com.learn.app.common.ApiResponse;
 import com.learn.app.common.ErrorCode;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.web.servlet.error.ErrorController;
@@ -15,7 +16,10 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>与 {@code GlobalExceptionHandler} 的分工：本类处理过滤器、Servlet 容器等 MVC 之外的错误， 后者处理控制器内部抛出的异常。两者共用同一套
  * {@link ErrorCode}。
+ *
+ * <p>对契约隐藏：它是容器兜底出口，不是可调用的业务接口。
  */
+@Hidden
 @RestController
 public class ApiErrorController implements ErrorController {
 
