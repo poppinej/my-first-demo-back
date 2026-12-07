@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.learn.app.auth.mail.DevMailbox;
 import com.learn.app.auth.security.PasswordService;
 import com.learn.app.auth.store.AuthUser;
 import com.learn.app.auth.store.UserStatus;
@@ -17,17 +18,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /** 验收 auth-api：注册不发 cookie，三条路径响应一致，字段错误指向具体字段。 */
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("dev")
 class AuthControllerRegisterTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private UserStore users;
     @Autowired private PasswordService passwords;
+    @Autowired private DevMailbox mailbox;
 
     private MvcResult register(String email, String password) throws Exception {
         String body = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
@@ -120,5 +124,32 @@ class AuthControllerRegisterTest {
         assertThat(passwords.matches("another-pass-1", kept.passwordHash())).isFalse();
         assertThat(users.findByEmail("gone@example.com").orElseThrow().status())
                 .isEqualTo(UserStatus.DELETED);
+    }
+
+    @Test
+    @DisplayName("全新邮箱注册后发件箱新增一封验证邮件")
+    void sendsVerificationMailForNewAccount() throws Exception {
+        register("mail-fresh@example.com", "password123");
+
+        assertThat(mailsTo("mail-fresh@example.com")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("已激活邮箱注册不新增验证邮件")
+    void doesNotSendMailForActiveAccount() throws Exception {
+        users.save(
+                AuthUserFixtures.active(
+                        "9991",
+                        "mail-active@example.com",
+                        passwords.hash("password123"),
+                        Instant.now()));
+
+        register("mail-active@example.com", "password123");
+
+        assertThat(mailsTo("mail-active@example.com")).isEmpty();
+    }
+
+    private java.util.List<DevMailbox.MailMessage> mailsTo(String email) {
+        return mailbox.messages().stream().filter(message -> message.to().equals(email)).toList();
     }
 }

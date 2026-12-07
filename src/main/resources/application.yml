@@ -12,3 +12,9 @@ app:
   auth:
     # 唯一来源：部署环境注入。留空即启动失败，不会退化成临时密钥。
     jwt-secret: ${AUTH_JWT_SECRET:}
+    verification:
+      # 与 VerificationProperties 的 @DefaultValue 保持一致，部署时可用环境变量覆盖。
+      code-ttl: ${AUTH_CODE_TTL:15m}
+      resend-cooldown: ${AUTH_RESEND_COOLDOWN:60s}
+      max-attempts: ${AUTH_MAX_ATTEMPTS:5}
+      mailbox-capacity: ${AUTH_MAILBOX_CAPACITY:50}

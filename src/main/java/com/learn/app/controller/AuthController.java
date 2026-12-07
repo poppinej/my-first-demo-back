@@ -3,6 +3,7 @@ package com.learn.app.controller;
 import com.learn.app.auth.dto.AuthCredentialsRequest;
 import com.learn.app.auth.security.AuthCookies;
 import com.learn.app.auth.service.AuthService;
+import com.learn.app.auth.verification.VerificationService;
 import com.learn.app.common.ApiResponse;
 import com.learn.app.common.BusinessException;
 import com.learn.app.common.ErrorCode;
@@ -24,10 +25,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final VerificationService verificationService;
     private final AuthCookies cookies;
 
-    public AuthController(AuthService authService, AuthCookies cookies) {
+    public AuthController(
+            AuthService authService, VerificationService verificationService, AuthCookies cookies) {
         this.authService = authService;
+        this.verificationService = verificationService;
         this.cookies = cookies;
     }
 
@@ -35,6 +39,8 @@ public class AuthController {
     @PostMapping(value = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<Void> register(@Valid @RequestBody AuthCredentialsRequest request) {
         authService.register(request.email(), request.password());
+        // 仅未验证账号会真正签发：已激活、已注销与不存在邮箱都不发信，响应保持沉默。
+        verificationService.issueIfEligible(request.email());
         return ApiResponse.ok(null);
     }
 
