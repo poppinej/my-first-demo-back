@@ -2,8 +2,11 @@ package com.learn.app.common;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import java.lang.reflect.RecordComponent;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -39,6 +43,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                                 errorCode.code(), exception.getMessage(), exception.data()));
     }
 
+    /** 路径或查询参数类型不匹配（如路径标识不是数字）：转为字段级明细，与 {@code @Valid} 失败同形。 */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<FieldViolationPayload>> handleTypeMismatch(
+            MethodArgumentTypeMismatchException exception) {
+        List<FieldViolation> violations =
+                List.of(new FieldViolation(exception.getName(), "参数格式不正确"));
+        return ResponseEntity.status(ErrorCode.INVALID_PARAM.status())
+                .body(
+                        ApiResponse.error(
+                                ErrorCode.INVALID_PARAM, new FieldViolationPayload(violations)));
+    }
+
     /** 方法参数校验失败（如 @Min/@Pattern）：同样转为 data.fields，与其他参数错误同形。 */
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<FieldViolationPayload>> handleConstraintViolation(
@@ -54,7 +70,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                                 ErrorCode.INVALID_PARAM, new FieldViolationPayload(violations)));
     }
 
-    /** 参数校验失败：返回字段级明细，便于前端直接标红。 */
+    /**
+     * 参数校验失败：返回字段级明细，便于前端直接标红。
+     *
+     * <p>顺序按目标 record 的组件声明顺序，而不是校验器的返回顺序——后者对 record 不保证稳定。
+     */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException exception,
@@ -62,9 +82,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode status,
             WebRequest request) {
         List<FieldViolation> violations =
-                exception.getBindingResult().getFieldErrors().stream()
-                        .map(this::toViolation)
-                        .toList();
+                orderByDeclaration(
+                        exception.getBindingResult().getFieldErrors().stream()
+                                .map(this::toViolation)
+                                .toList(),
+                        exception.getBindingResult().getTarget());
         return ResponseEntity.status(ErrorCode.INVALID_PARAM.status())
                 .headers(headers)
                 .body(
@@ -97,7 +119,33 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private FieldViolation toViolation(FieldError error) {
-        return new FieldViolation(error.getField(), error.getDefaultMessage());
+        return new FieldViolation(componentName(error.getField()), error.getDefaultMessage());
+    }
+
+    /** 容器元素约束的路径形如 {@code tags[0].<list element>}，对外只保留 DTO 组件名。 */
+    private String componentName(String field) {
+        int bracket = field.indexOf('[');
+        return bracket < 0 ? field : field.substring(0, bracket);
+    }
+
+    /** 按目标 record 的组件声明顺序重排字段级错误；非 record 目标保持原顺序，未匹配到组件名的字段排末尾并保留原相对顺序。 */
+    private List<FieldViolation> orderByDeclaration(
+            List<FieldViolation> violations, @Nullable Object target) {
+        if (target == null || !target.getClass().isRecord()) {
+            return violations;
+        }
+        RecordComponent[] components = target.getClass().getRecordComponents();
+        Map<String, Integer> declaredAt = new HashMap<>();
+        for (int index = 0; index < components.length; index++) {
+            declaredAt.put(components[index].getName(), index);
+        }
+        return violations.stream()
+                .sorted(
+                        Comparator.comparingInt(
+                                violation ->
+                                        declaredAt.getOrDefault(
+                                                violation.field(), Integer.MAX_VALUE)))
+                .toList();
     }
 
     /** 方法参数校验的路径是「方法名.参数名」，对外只保留叶子段作为字段名。 */

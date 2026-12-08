@@ -1,0 +1,245 @@
+package com.learn.app.service;
+
+import com.learn.app.common.BusinessException;
+import com.learn.app.common.ErrorCode;
+import com.learn.app.dto.PostCreateRequest;
+import com.learn.app.dto.PostDetailResponse;
+import com.learn.app.dto.PostListItemResponse;
+import com.learn.app.dto.PostPageResponse;
+import com.learn.app.dto.PostUpdateRequest;
+import com.learn.app.entity.PostEntity;
+import com.learn.app.entity.PostStatus;
+import com.learn.app.repository.PostPageResult;
+import com.learn.app.repository.PostStore;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+
+/**
+ * 帖子业务层：承担状态迁移、作者与可见性判定、DTO 转换。
+ *
+ * <p>时间权限（design D10）：{@code createdAt} / {@code updatedAt} 由 store 写，本类只写业务时间 {@code
+ * publishedAt}；{@code Instant.now()} 全类 0 处，一律走注入的 {@link Clock}。
+ *
+ * <p>标识由 store 生成，本类只做字符串化（design D9）。
+ */
+@Service
+public class PostService {
+
+    /** 契约要求时间以 {@code Z} 结尾并保留三位毫秒。 */
+    private static final DateTimeFormatter TIMESTAMP =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
+
+    private final PostStore store;
+    private final Clock clock;
+
+    public PostService(PostStore store, Clock clock) {
+        this.store = store;
+        this.clock = clock;
+    }
+
+    public PostDetailResponse create(PostCreateRequest request, String subject) {
+        long authorId = authorId(subject);
+        PostEntity post = new PostEntity();
+        post.setAuthorId(authorId);
+        post.setTitle(request.title());
+        post.setContent(request.content());
+        post.setCoverImage(request.coverImage());
+        post.setTags(distinctTags(request.tags()));
+        applyStatus(post, request.status() == null ? PostStatus.DRAFT : statusOf(request.status()));
+        return toDetail(store.insert(post));
+    }
+
+    /**
+     * 部分更新：省略的字段保持原值，显式提交 {@code null} 或空数组清空。
+     *
+     * <p>先把所有新值算完再一次性写入：任何一个字段非法时抛出异常，实体不会留下半成品修改。
+     */
+    public PostDetailResponse update(long id, PostUpdateRequest request, String subject) {
+        if (request.hasNoRecognizedField()) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "请求体至少需要一个可修改字段");
+        }
+        PostEntity post = requireAuthor(id, authorId(subject));
+
+        String title =
+                request.isPresent("title")
+                        ? requireText(request.getTitle(), "标题不能为空")
+                        : post.getTitle();
+        String content =
+                request.isPresent("content")
+                        ? requireText(request.getContent(), "正文不能为空")
+                        : post.getContent();
+        String coverImage =
+                request.isPresent("coverImage") ? request.getCoverImage() : post.getCoverImage();
+        List<String> tags =
+                request.isPresent("tags") ? distinctTags(request.getTags()) : post.getTags();
+        PostStatus status =
+                request.isPresent("status")
+                        ? statusOf(requireText(request.getStatus(), "状态不能为空"))
+                        : post.getStatus();
+
+        post.setTitle(title);
+        post.setContent(content);
+        post.setCoverImage(coverImage);
+        post.setTags(tags);
+        applyStatus(post, status);
+
+        return toDetail(store.update(post));
+    }
+
+    /**
+     * 软删除：作者立即失去访问权；重复删除与不存在同形（{@code 40400}）。
+     *
+     * <p>软删除的字段已经存在于 {@code BaseEntity}，MySQL 迁移后换成 {@code deleted_at} 列即可（design D8）。
+     */
+    public void delete(long id, String subject) {
+        requireAuthor(id, authorId(subject));
+        store.markDeleted(id, clock.instant());
+    }
+
+    /**
+     * 公开详情：已发布帖子对任何人可读，草稿只对作者可读，其他人得到与「不存在」相同的 404。
+     *
+     * <p>凭证缺省或不可解析都按匿名处理（值为 {@code 0}，不是合法的雪花标识），读端点不因坏凭证变成 401。
+     */
+    public PostDetailResponse read(long id, Optional<String> subject) {
+        return toDetail(requireReadable(id, subject));
+    }
+
+    /** 公开列表：只含已发布帖子，排序与 tag 过滤由 store 承担；{@code tag} 为空表示不筛选。 */
+    public PostPageResponse list(int page, int size, String tag) {
+        PostPageResult result = store.findPublished(page, size, tag);
+        List<PostListItemResponse> items = result.items().stream().map(this::toListItem).toList();
+        return new PostPageResponse(items, page, size, result.total());
+    }
+
+    /**
+     * 可见性判定：已删除与不存在同形，草稿只对作者本人可见（design D16）。
+     *
+     * <p>凭证缺省或不可解析都按匿名处理（值为 {@code 0}，不是合法的雪花标识），读端点不因坏凭证变成 401。
+     */
+    private PostEntity requireReadable(long id, Optional<String> subject) {
+        long viewer = optionalAuthorId(subject);
+        PostEntity post = store.findReadable(id).orElseThrow(PostService::notFound);
+        if (post.getStatus() == PostStatus.DRAFT && post.getAuthorId() != viewer) {
+            throw notFound();
+        }
+        return post;
+    }
+
+    /**
+     * 状态迁移：首次发布写入 {@code publishedAt}，重复发布保持原值，撤回草稿清空它。
+     *
+     * <p>正文编辑不经过这里，因此不会刷新发布时间。
+     */
+    private void applyStatus(PostEntity post, PostStatus next) {
+        if (next == PostStatus.PUBLISHED) {
+            if (post.getStatus() != PostStatus.PUBLISHED) {
+                post.setPublishedAt(clock.instant());
+            }
+            post.setStatus(PostStatus.PUBLISHED);
+            return;
+        }
+        post.setStatus(PostStatus.DRAFT);
+        post.setPublishedAt(null);
+    }
+
+    /** 标签去重并保留首次出现的顺序；省略或空数组都归一为空列表。 */
+    private List<String> distinctTags(List<String> tags) {
+        if (tags == null || tags.isEmpty()) {
+            return List.of();
+        }
+        return List.copyOf(new LinkedHashSet<>(tags));
+    }
+
+    /** 显式提交 {@code null} 的文本字段视为非法；清空只留给 {@code coverImage} 与 {@code tags}。 */
+    private String requireText(String value, String message) {
+        if (value == null) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, message);
+        }
+        return value;
+    }
+
+    /**
+     * 作者判定：他人草稿与不存在同形（404），他人已发布帖子返回 40301。
+     *
+     * <p>写端点共用这一处，避免「漏改一处就是草稿泄露」（design D16）。
+     */
+    private PostEntity requireAuthor(long id, long authorId) {
+        PostEntity post = store.findReadable(id).orElseThrow(PostService::notFound);
+        if (post.getAuthorId() == authorId) {
+            return post;
+        }
+        if (post.getStatus() == PostStatus.DRAFT) {
+            throw notFound();
+        }
+        throw new BusinessException(ErrorCode.POST_FORBIDDEN);
+    }
+
+    private static BusinessException notFound() {
+        return new BusinessException(ErrorCode.NOT_FOUND);
+    }
+
+    /** 凭证 {@code sub} 到作者标识：非十进制时按未认证处理。 */
+    private long authorId(String subject) {
+        try {
+            return Long.parseLong(subject);
+        } catch (NumberFormatException exception) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+    }
+
+    /** 读端点的凭证宽容解析：缺省或非十进制都当匿名（{@code 0} 不是合法雪花标识）。 */
+    private long optionalAuthorId(Optional<String> subject) {
+        if (subject == null || subject.isEmpty()) {
+            return 0L;
+        }
+        try {
+            return Long.parseLong(subject.get());
+        } catch (NumberFormatException exception) {
+            return 0L;
+        }
+    }
+
+    /** 对外取值到状态枚举：DTO 层已用 {@code @Pattern} 挡住其他取值，这里只做映射。 */
+    private PostStatus statusOf(String code) {
+        PostStatus status = PostStatus.fromCode(code);
+        if (status == null) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "状态只能是 draft 或 published");
+        }
+        return status;
+    }
+
+    private PostDetailResponse toDetail(PostEntity post) {
+        return new PostDetailResponse(
+                String.valueOf(post.getId()),
+                String.valueOf(post.getAuthorId()),
+                post.getTitle(),
+                post.getContent(),
+                post.getCoverImage(),
+                post.getTags(),
+                post.getStatus().code(),
+                format(post.getPublishedAt()),
+                format(post.getCreatedAt()),
+                format(post.getUpdatedAt()));
+    }
+
+    private PostListItemResponse toListItem(PostEntity post) {
+        return new PostListItemResponse(
+                String.valueOf(post.getId()),
+                post.getTitle(),
+                post.getCoverImage(),
+                post.getTags(),
+                String.valueOf(post.getAuthorId()),
+                format(post.getPublishedAt()));
+    }
+
+    private String format(Instant instant) {
+        return instant == null ? null : TIMESTAMP.format(instant);
+    }
+}

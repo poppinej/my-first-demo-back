@@ -33,6 +33,12 @@ public class ProbeController {
 
     public record CreateRequest(@NotBlank(message = "名称不能为空") String name) {}
 
+    /** 声明顺序 title -> content -> status；三者的字母序不同，用于验证错误按声明顺序排列。 */
+    public record OrderedRequest(
+            @NotBlank(message = "title 不能为空") String title,
+            @NotBlank(message = "content 不能为空") String content,
+            @NotBlank(message = "status 不能为空") String status) {}
+
     @GetMapping("/ok")
     public ApiResponse<Value> ok() {
         return ApiResponse.ok(new Value("hello"));
@@ -41,6 +47,11 @@ public class ProbeController {
     @GetMapping("/business")
     public ApiResponse<Void> business() {
         throw new BusinessException(ErrorCode.INVALID_PARAM, "名称不合法");
+    }
+
+    @GetMapping("/forbidden")
+    public ApiResponse<Void> forbidden() {
+        throw new BusinessException(ErrorCode.POST_FORBIDDEN);
     }
 
     @GetMapping("/boom")
@@ -56,5 +67,10 @@ public class ProbeController {
     @GetMapping("/bounded")
     public ApiResponse<Value> bounded(@RequestParam @Min(1) @Max(10) int size) {
         return ApiResponse.ok(new Value("size=" + size));
+    }
+
+    @PostMapping("/ordered")
+    public ApiResponse<Void> ordered(@Valid @RequestBody OrderedRequest request) {
+        return ApiResponse.ok(null);
     }
 }

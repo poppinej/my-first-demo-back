@@ -44,6 +44,16 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("无权操作返回 403 与 40301，且 data 为空")
+    void postForbiddenMapsToForbiddenStatus() throws Exception {
+        mockMvc.perform(get("/api/probe/forbidden"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(40301))
+                .andExpect(jsonPath("$.message").value("无权操作该帖子"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
     @DisplayName("未捕获异常返回 500 与通用错误码")
     void unexpectedExceptionReturnsInternalError() throws Exception {
         mockMvc.perform(get("/api/probe/boom"))
@@ -94,6 +104,21 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.data.fields[0].*", hasSize(2)))
                 .andExpect(jsonPath("$.data[0]").doesNotExist())
                 .andExpect(jsonPath("$.message").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("字段级错误按 DTO 组件声明顺序排列")
+    void fieldErrorsFollowDeclarationOrder() throws Exception {
+        mockMvc.perform(
+                        post("/api/probe/ordered")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.data.fields", hasSize(3)))
+                .andExpect(jsonPath("$.data.fields[0].field").value("title"))
+                .andExpect(jsonPath("$.data.fields[1].field").value("content"))
+                .andExpect(jsonPath("$.data.fields[2].field").value("status"));
     }
 
     @Test

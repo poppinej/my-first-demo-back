@@ -12,6 +12,7 @@ public enum ErrorCode {
     BUSINESS_ERROR(40001, "业务处理失败", HttpStatus.BAD_REQUEST),
     UNAUTHORIZED(40100, "未登录或登录状态已失效", HttpStatus.UNAUTHORIZED),
     FORBIDDEN(40300, "当前账号不可用", HttpStatus.FORBIDDEN),
+    POST_FORBIDDEN(40301, "无权操作该帖子", HttpStatus.FORBIDDEN),
     NOT_FOUND(40400, "请求的资源不存在", HttpStatus.NOT_FOUND),
     METHOD_NOT_ALLOWED(40500, "不支持的请求方法", HttpStatus.METHOD_NOT_ALLOWED),
     UNSUPPORTED_MEDIA_TYPE(41500, "仅支持 application/json 请求", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
