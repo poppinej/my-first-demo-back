@@ -1,0 +1,8 @@
+# 测试专用覆盖。classpath:/config/ 的优先级高于 classpath:/，因此本文件与主 application.yml
+# 合并生效：只覆盖数据源与 Flyway 开关，不复制 app.* 配置，避免两处漂移。
+spring:
+  datasource:
+    url: ${DB_TEST_URL:jdbc:mysql://localhost:3306/wanderchina_test?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true}
+  flyway:
+    # 仅测试环境放开 clean：support/DatabaseReset 每轮先重建结构，保证用例互不污染
+    clean-disabled: false

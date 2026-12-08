@@ -1,22 +1,40 @@
 package com.learn.app.entity;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Id;
+import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Version;
 import java.time.Instant;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
 /**
  * 实体公共列：主键与四个审计字段，对应 database-convention 的五列。
  *
- * <p>本单元不引入 JPA：迁移到 MySQL 时只给本类补 {@code @MappedSuperclass} / {@code @Id} /
- * {@code @Column(insertable = false, updatable = false)} / {@code @Version}，字段名与类型不变。
+ * <p>主键由应用生成（雪花），因此没有 {@code @GeneratedValue}；时间列交给数据库写入，实体侧标 {@code insertable = false, updatable
+ * = false} 并用 {@code @Generated} 回读，避免应用值覆盖数据库默认值。
  *
  * <p>本类不负责生成标识与时间：{@code id}、{@code createdAt}、{@code updatedAt}、 {@code deletedAt} 一律由 repository
  * 实现写入，service 不碰。
  */
+@MappedSuperclass
 public abstract class BaseEntity {
 
-    private Long id;
+    @Id private Long id;
+
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
+    @Generated(event = EventType.INSERT)
     private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
     private Instant updatedAt;
+
+    @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
     private int version;
 
     public Long getId() {

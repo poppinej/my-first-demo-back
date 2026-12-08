@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -41,6 +42,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(
                         ApiResponse.error(
                                 errorCode.code(), exception.getMessage(), exception.data()));
+    }
+
+    /**
+     * 乐观锁冲突：两个请求基于同一版本改同一行时，后提交者得到 409。
+     *
+     * <p>文案固定取 {@link ErrorCode#CONFLICT}：JPA 原始异常消息里带实体类名，不能直接对外。
+     */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ApiResponse<Void>> handleOptimisticLock(
+            OptimisticLockingFailureException exception) {
+        log.info("并发更新冲突：{}", exception.getMostSpecificCause().getMessage());
+        return ResponseEntity.status(ErrorCode.CONFLICT.status())
+                .body(ApiResponse.error(ErrorCode.CONFLICT));
     }
 
     /** 路径或查询参数类型不匹配（如路径标识不是数字）：转为字段级明细，与 {@code @Valid} 失败同形。 */

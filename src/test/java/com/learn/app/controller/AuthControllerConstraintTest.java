@@ -36,14 +36,14 @@ class AuthControllerConstraintTest {
     @Autowired private PasswordService passwords;
 
     private AuthUser seed(String email) {
-        AuthUser user =
+        users.save(
                 AuthUserFixtures.active(
                         String.valueOf(IDS.incrementAndGet()),
                         email,
                         passwords.hash(PASSWORD),
-                        Instant.now());
-        users.save(user);
-        return user;
+                        Instant.now()));
+        // created_at 由数据库写入，回读后的样本才是「未被改动」断言该比对的基准
+        return users.findByEmail(email).orElseThrow();
     }
 
     private static void assertNoCookies(MvcResult result) {

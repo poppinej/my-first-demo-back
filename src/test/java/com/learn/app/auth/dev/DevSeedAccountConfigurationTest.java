@@ -3,8 +3,8 @@ package com.learn.app.auth.dev;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.learn.app.auth.security.PasswordService;
-import com.learn.app.auth.store.InMemoryUserStore;
 import com.learn.app.auth.store.UserStore;
+import com.learn.app.support.FakeUserStore;
 import java.time.Clock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,7 +17,7 @@ class DevSeedAccountConfigurationTest {
     private AnnotationConfigApplicationContext context(String... profiles) {
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.getEnvironment().setActiveProfiles(profiles);
-        context.registerBean(UserStore.class, InMemoryUserStore::new);
+        context.registerBean(UserStore.class, FakeUserStore::new);
         context.registerBean(PasswordService.class, PasswordService::new);
         context.registerBean(Clock.class, Clock::systemUTC);
         context.register(DevSeedAccountConfiguration.class);

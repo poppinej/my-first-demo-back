@@ -142,6 +142,18 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("并发更新冲突返回 409 与 40900，message 可直接展示且不泄漏实体信息")
+    void optimisticLockConflictReturnsConflictCode() throws Exception {
+        mockMvc.perform(get("/api/probe/conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(40900))
+                .andExpect(jsonPath("$.message").value("数据已被其他操作更新，请刷新后重试"))
+                .andExpect(jsonPath("$.data").doesNotExist())
+                .andExpect(content().string(not(containsString("PostEntity"))))
+                .andExpect(content().string(not(containsString("OptimisticLocking"))));
+    }
+
+    @Test
     @DisplayName("500 响应不泄漏异常类名、堆栈与 SQL 片段")
     void unexpectedExceptionResponseHasNoInternals() throws Exception {
         mockMvc.perform(get("/api/probe/boom"))

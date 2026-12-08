@@ -10,7 +10,7 @@ import com.learn.app.dto.PostDetailResponse;
 import com.learn.app.dto.PostListItemResponse;
 import com.learn.app.dto.PostPageResponse;
 import com.learn.app.dto.PostUpdateRequest;
-import com.learn.app.repository.InMemoryPostStore;
+import com.learn.app.support.FakePostStore;
 import com.learn.app.support.MutableClock;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,7 +34,7 @@ class PostServiceTest {
     @BeforeEach
     void setUp() {
         clock = new MutableClock(NOW);
-        service = new PostService(new InMemoryPostStore(clock), clock);
+        service = new PostService(new FakePostStore(clock), clock);
     }
 
     @Test

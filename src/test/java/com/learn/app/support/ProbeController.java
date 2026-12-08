@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -57,6 +58,13 @@ public class ProbeController {
     @GetMapping("/boom")
     public ApiResponse<Void> boom() {
         throw new IllegalStateException("boom: select * from user_secret");
+    }
+
+    /** 模拟乐观锁冲突：真实来源是 JPA 在版本不匹配时抛出的同名异常。 */
+    @GetMapping("/conflict")
+    public ApiResponse<Void> conflict() {
+        throw new OptimisticLockingFailureException(
+                "Row was updated or deleted by another transaction (entity: PostEntity)");
     }
 
     @PostMapping("/validate")

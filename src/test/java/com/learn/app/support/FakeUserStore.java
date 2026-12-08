@@ -1,17 +1,18 @@
-package com.learn.app.auth.store;
+package com.learn.app.support;
 
+import com.learn.app.auth.store.AuthUser;
+import com.learn.app.auth.store.UserStore;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.stereotype.Component;
 
 /**
- * 进程内账号存储。
+ * service 层单测用的进程内账号存储替身。
  *
- * <p>原子性由 {@link ConcurrentHashMap#compute} 提供：同一邮箱的「检查 + 写入」在一个桶锁内完成，
- * 因此并发注册只可能建出一个账号。数据随进程结束而消失，这是本期内存方案的已知限制。
+ * <p>生产装配只保留 {@code JpaUserStore}；本类把已删除的 {@code InMemoryUserStore} 语义原样搬到测试域， 让 {@code
+ * AuthService*} 这类不碰数据库的单测继续用同步内存实现跑，不必为每个用例起 Spring 上下文。 原子性仍由 {@link ConcurrentHashMap#compute}
+ * 提供。
  */
-@Component
-public class InMemoryUserStore implements UserStore {
+public class FakeUserStore implements UserStore {
 
     private final ConcurrentHashMap<String, AuthUser> byEmail = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, AuthUser> byId = new ConcurrentHashMap<>();

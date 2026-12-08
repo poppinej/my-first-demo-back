@@ -16,6 +16,7 @@ import com.learn.app.common.BusinessException;
 import com.learn.app.common.ErrorCode;
 import com.learn.app.common.FieldViolation;
 import com.learn.app.common.FieldViolationPayload;
+import com.learn.app.config.SnowflakeIdGenerator;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -31,7 +32,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
@@ -59,7 +59,7 @@ public class AuthService {
     private final TokenService tokens;
     private final AuthProperties properties;
     private final Clock clock;
-    private final AtomicLong idSequence = new AtomicLong();
+    private final SnowflakeIdGenerator idGenerator;
 
     /** 一次成功认证换来的两枚令牌原文；只写进 cookie，从不回显。 */
     public record IssuedTokens(String accessToken, String refreshToken) {}
@@ -71,7 +71,8 @@ public class AuthService {
             PasswordService passwords,
             TokenService tokens,
             AuthProperties properties,
-            Clock clock) {
+            Clock clock,
+            SnowflakeIdGenerator idGenerator) {
         this.users = users;
         this.attempts = attempts;
         this.refreshTokens = refreshTokens;
@@ -79,6 +80,7 @@ public class AuthService {
         this.tokens = tokens;
         this.properties = properties;
         this.clock = clock;
+        this.idGenerator = idGenerator;
     }
 
     /**
@@ -285,7 +287,7 @@ public class AuthService {
 
     private AuthUser newUser(String email, String passwordHash, Instant now) {
         return new AuthUser(
-                String.valueOf(idSequence.incrementAndGet()),
+                String.valueOf(idGenerator.nextId()),
                 email,
                 passwordHash,
                 null,

@@ -1,7 +1,9 @@
-package com.learn.app.repository;
+package com.learn.app.support;
 
 import com.learn.app.entity.PostEntity;
 import com.learn.app.entity.PostStatus;
+import com.learn.app.repository.PostPageResult;
+import com.learn.app.repository.PostStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -12,24 +14,19 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.lang.Nullable;
-import org.springframework.stereotype.Repository;
 
 /**
- * 帖子的进程内实现，作为 MySQL 迁移前的过渡存储（见 design D9 / D10 与 spec「存储为进程内过渡实现」）。
+ * 测试用的进程内 {@link PostStore}：只服务 service 层单测，不参与生产装配。
  *
- * <p>标识生成与时间写入只发生在这里：service 不生成标识，也不写 {@code createdAt} / {@code updatedAt}。 迁移到 MySQL
- * 时替换本类即可，接口签名保持不变。
- *
- * <p>写入路径（分配标识 + 落表）在一个方法内完成；读取容忍弱一致。
+ * <p>它保留了迁移前 {@code InMemoryPostStore} 的行为，让 {@code PostServiceTest} 继续验证业务口径而不依赖数据库。
  */
-@Repository
-public class InMemoryPostStore implements PostStore {
+public class FakePostStore implements PostStore {
 
     private final Map<Long, PostEntity> posts = new ConcurrentHashMap<>();
     private final AtomicLong idSequence = new AtomicLong();
     private final Clock clock;
 
-    public InMemoryPostStore(Clock clock) {
+    public FakePostStore(Clock clock) {
         this.clock = clock;
     }
 

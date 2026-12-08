@@ -14,6 +14,7 @@ public enum ErrorCode {
     FORBIDDEN(40300, "当前账号不可用", HttpStatus.FORBIDDEN),
     POST_FORBIDDEN(40301, "无权操作该帖子", HttpStatus.FORBIDDEN),
     NOT_FOUND(40400, "请求的资源不存在", HttpStatus.NOT_FOUND),
+    CONFLICT(40900, "数据已被其他操作更新，请刷新后重试", HttpStatus.CONFLICT),
     METHOD_NOT_ALLOWED(40500, "不支持的请求方法", HttpStatus.METHOD_NOT_ALLOWED),
     UNSUPPORTED_MEDIA_TYPE(41500, "仅支持 application/json 请求", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
     LOCKED(42300, "尝试次数过多，请稍后再试", HttpStatus.LOCKED),

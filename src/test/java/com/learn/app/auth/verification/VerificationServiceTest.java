@@ -8,7 +8,6 @@ import com.learn.app.auth.VerificationProperties;
 import com.learn.app.auth.mail.VerificationMailSender;
 import com.learn.app.auth.security.PasswordService;
 import com.learn.app.auth.store.AuthUser;
-import com.learn.app.auth.store.InMemoryUserStore;
 import com.learn.app.auth.store.InMemoryVerificationCodeStore;
 import com.learn.app.auth.store.UserStatus;
 import com.learn.app.auth.store.UserStore;
@@ -16,6 +15,7 @@ import com.learn.app.auth.store.VerificationCodeRecord;
 import com.learn.app.common.BusinessException;
 import com.learn.app.common.ErrorCode;
 import com.learn.app.support.AuthUserFixtures;
+import com.learn.app.support.FakeUserStore;
 import com.learn.app.support.MutableClock;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,7 +35,7 @@ class VerificationServiceTest {
     private final MutableClock clock = new MutableClock(START);
     private final VerificationProperties properties =
             new VerificationProperties(Duration.ofMinutes(15), Duration.ofSeconds(60), 5, 50);
-    private final InMemoryUserStore users = new InMemoryUserStore();
+    private final FakeUserStore users = new FakeUserStore();
     private final InMemoryVerificationCodeStore codes = new InMemoryVerificationCodeStore();
     private final PasswordService passwords = new PasswordService();
     private final RecordingMailSender mail = new RecordingMailSender();

@@ -14,11 +14,12 @@ import com.learn.app.auth.security.TokenService;
 import com.learn.app.auth.store.AuthUser;
 import com.learn.app.auth.store.InMemoryLoginAttemptStore;
 import com.learn.app.auth.store.InMemoryRefreshTokenStore;
-import com.learn.app.auth.store.InMemoryUserStore;
 import com.learn.app.auth.store.LoginAttempt;
 import com.learn.app.common.BusinessException;
 import com.learn.app.common.ErrorCode;
+import com.learn.app.config.SnowflakeIdGenerator;
 import com.learn.app.support.AuthUserFixtures;
+import com.learn.app.support.FakeUserStore;
 import com.learn.app.support.MutableClock;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,7 +43,7 @@ class AuthServiceLoginTest {
                     Duration.ofDays(7),
                     5,
                     Duration.ofMinutes(15));
-    private final InMemoryUserStore users = new InMemoryUserStore();
+    private final FakeUserStore users = new FakeUserStore();
     private final InMemoryLoginAttemptStore attempts =
             new InMemoryLoginAttemptStore(clock, properties);
     private final PasswordService passwords = spy(new PasswordService());
@@ -59,7 +60,8 @@ class AuthServiceLoginTest {
                         passwords,
                         new TokenService(properties, clock),
                         properties,
-                        clock);
+                        clock,
+                        new SnowflakeIdGenerator(clock, 0));
         user = AuthUserFixtures.active("11", EMAIL, passwords.hash(PASSWORD), START);
         users.save(user);
     }

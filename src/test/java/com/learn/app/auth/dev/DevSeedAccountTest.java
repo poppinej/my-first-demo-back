@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.learn.app.auth.security.PasswordService;
 import com.learn.app.auth.store.AuthUser;
-import com.learn.app.auth.store.InMemoryUserStore;
 import com.learn.app.auth.store.UserStatus;
 import com.learn.app.support.AuthUserFixtures;
+import com.learn.app.support.FakeUserStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -21,7 +21,7 @@ class DevSeedAccountTest {
     private static final String PASSWORD = "Password123";
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
 
-    private final InMemoryUserStore users = new InMemoryUserStore();
+    private final FakeUserStore users = new FakeUserStore();
     private final PasswordService passwords = new PasswordService();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
