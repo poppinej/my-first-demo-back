@@ -1,6 +1,7 @@
 package com.learn.app.auth.dev;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.learn.app.auth.security.PasswordService;
 import com.learn.app.auth.store.AuthUser;
@@ -40,6 +41,17 @@ class DevSeedAccountTest {
         assertThat(passwords.matches(PASSWORD, seeded.passwordHash())).isTrue();
         assertThat(seeded.createdAt()).isEqualTo(NOW);
         assertThat(seeded.passwordChangedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    @DisplayName("新建种子账号的标识是十进制数字，可作帖子作者列")
+    void seedIdIsDecimal() {
+        seeder(EMAIL, PASSWORD).seed();
+
+        String id = users.findByEmail(EMAIL).orElseThrow().id();
+
+        // posts-api 的作者列是 BIGINT，服务层用 Long.parseLong(sub) 取作者；非十进制即 401。
+        assertThatCode(() -> Long.parseLong(id)).doesNotThrowAnyException();
     }
 
     @Test

@@ -16,8 +16,12 @@ import java.util.Locale;
  */
 public class DevSeedAccount {
 
-    /** 种子账号的固定 id：仅 dev 可见，与雪花 id 形态不同但不影响响应契约。 */
-    static final String SEED_ID = "dev-seed-1";
+    /**
+     * 种子账号的固定 id：仅 dev 可见，但必须与运行时标识同形（十进制 BIGINT）。
+     *
+     * <p>posts-api 用 {@code Long.parseLong(sub)} 取作者，非十进制凭证会在写端点被判为未认证；取值远离注册序列（从 1 递增），避免与真实账号撞号。
+     */
+    static final String SEED_ID = "1000000000000000001";
 
     private final UserStore users;
     private final PasswordService passwords;
