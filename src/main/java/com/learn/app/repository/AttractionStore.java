@@ -1,7 +1,9 @@
 package com.learn.app.repository;
 
 import com.learn.app.controller.AttractionSummaryDTO;
+import com.learn.app.dto.AttractionDetailDTO;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 景点读取接口：签名按「可翻译成一条 SQL」设计（沿用 PostStore 惯例），筛选、排序与裁剪都在实现里完成， 不在 controller 里对全表做 stream
@@ -22,4 +24,11 @@ public interface AttractionStore {
      * <p>超出末页返回空 `items` 与真实 `total`；未知主题按无匹配返回空页。
      */
     AttractionPage listPage(int page, int size, String citySlug, String topic);
+
+    /**
+     * 景点详情：按 slug 取单条已发布且未软删除的景点（其所属城市也未软删除）。
+     *
+     * <p>不可见（未发布、景点软删、城市软删）或 slug 不存在时返回 {@link Optional#empty()}，两种情形同形。
+     */
+    Optional<AttractionDetailDTO> findDetail(String slug);
 }

@@ -53,6 +53,23 @@ public interface AttractionJpaRepository extends JpaRepository<AttractionEntity,
             @Param("topic") AttractionTopic topic,
             Pageable pageable);
 
+    /**
+     * 详情单条：与列表同一套可见性，join 城市一次性取展示字段；不可见与不存在同形（空）。
+     *
+     * <p>返回 {@code List} 而非 {@code Optional<Object[]>}：Spring Data 会把后者的结果集包装成「行数组的数组」，语义不直观。
+     */
+    @Query(
+            """
+            SELECT a, c FROM AttractionEntity a, CityEntity c
+            WHERE c.id = a.cityId
+              AND c.deletedAt IS NULL
+              AND a.status = :status
+              AND a.deletedAt IS NULL
+              AND a.slug = :slug
+            """)
+    List<Object[]> findVisibleBySlug(
+            @Param("status") AttractionStatus status, @Param("slug") String slug);
+
     /** 分页总数：与 {@link #findPage} 同一套过滤条件，未 join 展示列。 */
     @Query(
             """

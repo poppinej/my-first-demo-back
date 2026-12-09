@@ -3,6 +3,7 @@ package com.learn.app.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.learn.app.controller.AttractionSummaryDTO;
+import com.learn.app.dto.AttractionDetailDTO;
 import com.learn.app.dto.AttractionListItemDTO;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -19,7 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 验收 attractions-catalog 的读取路径：可见性、城市/主题过滤、排序与种子完整性。
  *
  * <p>测试库在每个 {@code @SpringBootTest} 类开始前由 {@code support/DatabaseReset} 重建并执行全部迁移， 因此种子数据（5 城市 + 10
- * 景点，ID 段 1–9 / 101–199）是可断言的基线；每个用例前后只清理本类插入的测试专用行（ID 段 900–999）， 不触碰种子。
+ * 景点，ID 段 1–9 / 101–199）是可断言的基线；每个用例前后只清理本类插入的测试专用行（城市与景点均用 ID 段 900–999）， 不触碰种子。
  */
 @SpringBootTest
 class JpaAttractionStoreTest {
@@ -31,6 +32,7 @@ class JpaAttractionStoreTest {
     @BeforeEach
     void removeTestRows() {
         jdbc.update("DELETE FROM attractions WHERE id BETWEEN 90 AND 99 OR id BETWEEN 900 AND 999");
+        jdbc.update("DELETE FROM cities WHERE id BETWEEN 900 AND 999");
     }
 
     @Test
@@ -212,6 +214,42 @@ class JpaAttractionStoreTest {
         // 未知城市与未知主题按无匹配处理，返回空页
         assertThat(store.listPage(1, 20, "atlantis", null).items()).isEmpty();
         assertThat(store.listPage(1, 20, null, "shopping").items()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("详情按 slug 命中种子，映射完整 13 字段与城市展示信息")
+    void findDetailMapsSeedAttraction() {
+        AttractionDetailDTO detail = store.findDetail("forbidden-city-palace").orElseThrow();
+
+        assertThat(detail.id()).isEqualTo("forbidden-city-palace");
+        assertThat(detail.name()).isEqualTo("故宫博物院");
+        assertThat(detail.summary()).isNotBlank();
+        assertThat(detail.description()).contains("## 亮点");
+        assertThat(detail.imageUrl()).isEqualTo("/attractions/attraction-1.jpg");
+        assertThat(detail.rating()).isEqualTo(4.9);
+        assertThat(detail.citySlug()).isEqualTo("beijing");
+        assertThat(detail.cityName()).isEqualTo("北京");
+        assertThat(detail.topic()).isEqualTo("history");
+        assertThat(detail.address()).isEqualTo("北京市东城区景山前街4号");
+        assertThat(detail.openingHours()).isEqualTo("08:30-17:00（周一闭馆）");
+        assertThat(detail.ticketPrice()).isEqualTo("60 元（旺季）");
+        assertThat(detail.bookingUrl()).contains("forbidden-city-palace");
+    }
+
+    @Test
+    @DisplayName("详情对 draft、景点软删、城市软删与未知 slug 返回空")
+    void findDetailHidesInvisibleAttractions() {
+        insertAttraction(910, "draft-hideout", "草稿藏身处", 4.5, 1, "history", "draft", null);
+        insertAttraction(
+                911, "deleted-hideout", "已删藏身处", 4.5, 1, "history", "published", Instant.now());
+        jdbc.update(
+                "INSERT INTO cities (id, slug, name, status, deleted_at) VALUES (902, 'sunken-city', '沉没城市', 'active', CURRENT_TIMESTAMP(3))");
+        insertAttraction(912, "city-hidden", "城市已删", 4.5, 902, "history", "published", null);
+
+        assertThat(store.findDetail("draft-hideout")).isEmpty();
+        assertThat(store.findDetail("deleted-hideout")).isEmpty();
+        assertThat(store.findDetail("city-hidden")).isEmpty();
+        assertThat(store.findDetail("atlantis-palace")).isEmpty();
     }
 
     /** 插入一条景点；测试行使用固定 ID 段，created_at / updated_at / version 交给数据库默认值。 */

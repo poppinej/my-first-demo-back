@@ -1,6 +1,7 @@
 package com.learn.app.repository;
 
 import com.learn.app.controller.AttractionSummaryDTO;
+import com.learn.app.dto.AttractionDetailDTO;
 import com.learn.app.dto.AttractionListItemDTO;
 import com.learn.app.entity.AttractionEntity;
 import com.learn.app.entity.AttractionStatus;
@@ -8,6 +9,7 @@ import com.learn.app.entity.AttractionTopic;
 import com.learn.app.entity.CityEntity;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
@@ -100,6 +102,32 @@ public class JpaAttractionStore implements AttractionStore {
                                 })
                         .toList();
         return new AttractionPage(items, total);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AttractionDetailDTO> findDetail(String slug) {
+        return attractions.findVisibleBySlug(AttractionStatus.PUBLISHED, slug).stream()
+                .findFirst()
+                .map(
+                        row -> {
+                            AttractionEntity attraction = (AttractionEntity) row[0];
+                            CityEntity cityRow = (CityEntity) row[1];
+                            return new AttractionDetailDTO(
+                                    attraction.getSlug(),
+                                    attraction.getName(),
+                                    attraction.getSummary(),
+                                    attraction.getDescription(),
+                                    attraction.getCoverImageUrl(),
+                                    attraction.getRating().doubleValue(),
+                                    cityRow.getSlug(),
+                                    cityRow.getName(),
+                                    attraction.getTopic().code(),
+                                    attraction.getAddress(),
+                                    attraction.getOpeningHours(),
+                                    attraction.getTicketPrice(),
+                                    attraction.getBookingUrl());
+                        });
     }
 
     /** 筛选值归一化：去空白、转小写；空串视为不过滤（沿用旧静态目录的语义）。 */

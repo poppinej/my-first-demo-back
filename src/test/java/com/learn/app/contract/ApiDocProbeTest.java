@@ -60,6 +60,7 @@ class ApiDocProbeTest {
                         "/api/home/hot-posts",
                         "/api/home/attractions",
                         "/api/attractions",
+                        "/api/attractions/{slug}",
                         "/api/cities",
                         "/api/auth/register",
                         "/api/auth/login",
