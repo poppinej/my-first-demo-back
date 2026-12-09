@@ -59,6 +59,8 @@ class ApiDocProbeTest {
                         "/api/home/ops-cards",
                         "/api/home/hot-posts",
                         "/api/home/attractions",
+                        "/api/attractions",
+                        "/api/cities",
                         "/api/auth/register",
                         "/api/auth/login",
                         "/api/auth/refresh",

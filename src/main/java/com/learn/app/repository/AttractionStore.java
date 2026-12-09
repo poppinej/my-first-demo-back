@@ -15,4 +15,11 @@ public interface AttractionStore {
      * <p>筛选值为 {@code null} 或空白表示不过滤；未知主题按无匹配返回空列表（与旧静态目录的过滤语义一致）。
      */
     List<AttractionSummaryDTO> list(int limit, String citySlug, String topic);
+
+    /**
+     * 景点分页列表：可见性与过滤语义同 {@link #list}，`page` 从 1 开始；`total` 只计满足过滤条件的已发布景点数。
+     *
+     * <p>超出末页返回空 `items` 与真实 `total`；未知主题按无匹配返回空页。
+     */
+    AttractionPage listPage(int page, int size, String citySlug, String topic);
 }

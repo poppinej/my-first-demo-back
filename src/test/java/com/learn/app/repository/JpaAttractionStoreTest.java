@@ -3,6 +3,7 @@ package com.learn.app.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.learn.app.controller.AttractionSummaryDTO;
+import com.learn.app.dto.AttractionListItemDTO;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -150,6 +151,67 @@ class JpaAttractionStoreTest {
                             assertThat(summary.rating()).isBetween(0.0, 5.0);
                             assertThat(summary.url()).isNotBlank();
                         });
+    }
+
+    @Test
+    @DisplayName("分页查询只计可见条目，切片正确，超出末页返回空")
+    void paginatesWithVisibleTotal() {
+        insertAttraction(903, "draft-hidden", "草稿占位", 5.0, 1, "history", "draft", null);
+        insertAttraction(
+                904, "deleted-hidden", "已删占位", 5.0, 1, "history", "published", Instant.now());
+
+        AttractionPage first = store.listPage(1, 4, null, null);
+        assertThat(first.total()).isEqualTo(10);
+        assertThat(first.items())
+                .extracting(AttractionListItemDTO::id)
+                .containsExactly(
+                        "forbidden-city-palace",
+                        "terracotta-warriors",
+                        "great-wall-mutianyu",
+                        "west-lake-hangzhou");
+
+        AttractionPage second = store.listPage(2, 4, null, null);
+        assertThat(second.total()).isEqualTo(10);
+        assertThat(second.items())
+                .extracting(AttractionListItemDTO::id)
+                .containsExactly(
+                        "bund-night-walk",
+                        "chengdu-panda-base",
+                        "huashan-peak",
+                        "nanluoguxiang-hutong");
+
+        AttractionPage beyond = store.listPage(9, 4, null, null);
+        assertThat(beyond.items()).isEmpty();
+        assertThat(beyond.total()).isEqualTo(10);
+
+        // 草稿与软删除行都不参与排序与计数：高分也不得挤进末页切片
+        assertThat(store.listPage(3, 4, null, null).items())
+                .extracting(AttractionListItemDTO::id)
+                .containsExactly("chengdu-hotpot-street", "shanghai-yuyuan");
+    }
+
+    @Test
+    @DisplayName("分页列表项随行携带摘要、城市与主题字段")
+    void listPageCarriesDisplayFields() {
+        AttractionListItemDTO first = store.listPage(1, 1, null, null).items().get(0);
+
+        assertThat(first.id()).isEqualTo("forbidden-city-palace");
+        assertThat(first.summary()).isNotBlank();
+        assertThat(first.imageUrl()).isNotBlank();
+        assertThat(first.citySlug()).isEqualTo("beijing");
+        assertThat(first.cityName()).isEqualTo("北京");
+        assertThat(first.topic()).isEqualTo("history");
+        assertThat(first.url()).isNotBlank();
+
+        AttractionPage food = store.listPage(1, 20, null, "food");
+        assertThat(food.total()).isEqualTo(1);
+        assertThat(food.items())
+                .extracting(AttractionListItemDTO::id)
+                .containsExactly("chengdu-hotpot-street");
+
+        // 未知城市与未知主题按无匹配处理，返回空页
+        assertThat(store.listPage(1, 20, "atlantis", null).items()).isEmpty();
+        assertThat(store.listPage(1, 20, null, "shopping").items()).isEmpty();
     }
 
     /** 插入一条景点；测试行使用固定 ID 段，created_at / updated_at / version 交给数据库默认值。 */

@@ -5,6 +5,7 @@ import com.learn.app.entity.AttractionStatus;
 import com.learn.app.entity.AttractionTopic;
 import java.util.List;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -33,4 +34,38 @@ public interface AttractionJpaRepository extends JpaRepository<AttractionEntity,
             @Param("city") String city,
             @Param("topic") AttractionTopic topic,
             Limit limit);
+
+    /** 分页列表：与 {@link #findVisible} 同一套可见性/过滤/排序，join 城市一次性取展示字段（避免 N+1）。 */
+    @Query(
+            """
+            SELECT a, c FROM AttractionEntity a, CityEntity c
+            WHERE c.id = a.cityId
+              AND c.deletedAt IS NULL
+              AND a.status = :status
+              AND a.deletedAt IS NULL
+              AND (:city IS NULL OR c.slug = :city)
+              AND (:topic IS NULL OR a.topic = :topic)
+            ORDER BY a.rating DESC, a.id ASC
+            """)
+    List<Object[]> findPage(
+            @Param("status") AttractionStatus status,
+            @Param("city") String city,
+            @Param("topic") AttractionTopic topic,
+            Pageable pageable);
+
+    /** 分页总数：与 {@link #findPage} 同一套过滤条件，未 join 展示列。 */
+    @Query(
+            """
+            SELECT COUNT(a) FROM AttractionEntity a, CityEntity c
+            WHERE c.id = a.cityId
+              AND c.deletedAt IS NULL
+              AND a.status = :status
+              AND a.deletedAt IS NULL
+              AND (:city IS NULL OR c.slug = :city)
+              AND (:topic IS NULL OR a.topic = :topic)
+            """)
+    long countVisible(
+            @Param("status") AttractionStatus status,
+            @Param("city") String city,
+            @Param("topic") AttractionTopic topic);
 }

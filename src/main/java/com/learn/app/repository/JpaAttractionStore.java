@@ -1,12 +1,15 @@
 package com.learn.app.repository;
 
 import com.learn.app.controller.AttractionSummaryDTO;
+import com.learn.app.dto.AttractionListItemDTO;
 import com.learn.app.entity.AttractionEntity;
 import com.learn.app.entity.AttractionStatus;
 import com.learn.app.entity.AttractionTopic;
+import com.learn.app.entity.CityEntity;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +55,51 @@ public class JpaAttractionStore implements AttractionStore {
                                         row.getRating().doubleValue(),
                                         row.getBookingUrl()))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AttractionPage listPage(int page, int size, String citySlug, String topic) {
+        String city = normalize(citySlug);
+        String topicCode = normalize(topic);
+        AttractionTopic topicFilter = null;
+        if (topicCode != null) {
+            topicFilter = AttractionTopic.fromCode(topicCode);
+            if (topicFilter == null) {
+                return new AttractionPage(List.of(), 0L);
+            }
+        }
+
+        long total = attractions.countVisible(AttractionStatus.PUBLISHED, city, topicFilter);
+        if (total == 0) {
+            return new AttractionPage(List.of(), 0L);
+        }
+
+        List<Object[]> rows =
+                attractions.findPage(
+                        AttractionStatus.PUBLISHED,
+                        city,
+                        topicFilter,
+                        PageRequest.of(page - 1, size));
+        List<AttractionListItemDTO> items =
+                rows.stream()
+                        .map(
+                                row -> {
+                                    AttractionEntity attraction = (AttractionEntity) row[0];
+                                    CityEntity cityRow = (CityEntity) row[1];
+                                    return new AttractionListItemDTO(
+                                            attraction.getSlug(),
+                                            attraction.getName(),
+                                            attraction.getSummary(),
+                                            attraction.getCoverImageUrl(),
+                                            attraction.getRating().doubleValue(),
+                                            cityRow.getSlug(),
+                                            cityRow.getName(),
+                                            attraction.getTopic().code(),
+                                            attraction.getBookingUrl());
+                                })
+                        .toList();
+        return new AttractionPage(items, total);
     }
 
     /** 筛选值归一化：去空白、转小写；空串视为不过滤（沿用旧静态目录的语义）。 */
