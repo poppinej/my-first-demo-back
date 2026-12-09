@@ -1,6 +1,7 @@
 package com.learn.app.repository;
 
 import com.learn.app.entity.PostCollectEntity;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -46,4 +47,10 @@ public interface PostCollectJpaRepository extends JpaRepository<PostCollectEntit
             nativeQuery = true)
     List<Long> findMineIds(
             @Param("userId") long userId, @Param("size") int size, @Param("offset") long offset);
+
+    /** 一页帖子的收藏数：取消收藏即删行，故只数未软删除的行（design D2）。 */
+    @Query(
+            "SELECT c.postId, COUNT(c) FROM PostCollectEntity c"
+                    + " WHERE c.postId IN :postIds AND c.deletedAt IS NULL GROUP BY c.postId")
+    List<Object[]> countByPostIds(@Param("postIds") Collection<Long> postIds);
 }

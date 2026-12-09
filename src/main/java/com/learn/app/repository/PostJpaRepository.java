@@ -37,5 +37,55 @@ public interface PostJpaRepository extends JpaRepository<PostEntity, Long> {
                             + " ORDER BY published_at DESC, id ASC LIMIT :size OFFSET :offset",
             nativeQuery = true)
     List<Long> findPublishedIds(
-            @Param("tag") String tag, @Param("size") int size, @Param("offset") int offset);
+            @Param("tag") String tag, @Param("size") int size, @Param("offset") long offset);
+
+    /**
+     * 游标翻页的取 id 语句：只取最新发布序列里排在 {@code (publishedAt, id)} 之后的帖子。
+     *
+     * <p>排序键与 {@link #findPublishedIds} 一致，所以游标位置不会与 offset 分页错开；多取一条由调用方判定 {@code hasMore}（design
+     * D4）。
+     */
+    @Query(
+            value =
+                    "SELECT id FROM posts WHERE status = 'published' AND deleted_at IS NULL"
+                            + " AND (:tag IS NULL OR JSON_CONTAINS(tags, JSON_QUOTE(:tag)))"
+                            + " AND (published_at < :publishedAt"
+                            + " OR (published_at = :publishedAt AND id > :id))"
+                            + " ORDER BY published_at DESC, id ASC LIMIT :size",
+            nativeQuery = true)
+    List<Long> findPublishedIdsAfter(
+            @Param("tag") String tag,
+            @Param("publishedAt") Instant publishedAt,
+            @Param("id") long id,
+            @Param("size") int size);
+
+    /**
+     * 按点赞数排序的取 id 语句。
+     *
+     * <p>子查询按帖聚合 up 票，排序键为「计数 DESC, published_at DESC, id ASC」，让并列时次序确定（design D5）。
+     */
+    @Query(
+            value =
+                    "SELECT p.id FROM posts p"
+                            + " WHERE p.status = 'published' AND p.deleted_at IS NULL"
+                            + " AND (:tag IS NULL OR JSON_CONTAINS(p.tags, JSON_QUOTE(:tag)))"
+                            + " ORDER BY (SELECT COUNT(*) FROM post_votes v"
+                            + " WHERE v.post_id = p.id AND v.vote_type = 'up' AND v.deleted_at IS NULL)"
+                            + " DESC, p.published_at DESC, p.id ASC LIMIT :size OFFSET :offset",
+            nativeQuery = true)
+    List<Long> findPublishedIdsByUpVotes(
+            @Param("tag") String tag, @Param("size") int size, @Param("offset") long offset);
+
+    /** 按评论数排序的取 id 语句；口径与列表计数一致：含回复、只数未软删除的行。 */
+    @Query(
+            value =
+                    "SELECT p.id FROM posts p"
+                            + " WHERE p.status = 'published' AND p.deleted_at IS NULL"
+                            + " AND (:tag IS NULL OR JSON_CONTAINS(p.tags, JSON_QUOTE(:tag)))"
+                            + " ORDER BY (SELECT COUNT(*) FROM post_comments c"
+                            + " WHERE c.post_id = p.id AND c.deleted_at IS NULL)"
+                            + " DESC, p.published_at DESC, p.id ASC LIMIT :size OFFSET :offset",
+            nativeQuery = true)
+    List<Long> findPublishedIdsByComments(
+            @Param("tag") String tag, @Param("size") int size, @Param("offset") long offset);
 }

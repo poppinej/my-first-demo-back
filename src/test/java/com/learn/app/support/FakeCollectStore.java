@@ -90,14 +90,14 @@ public class FakeCollectStore implements PostCollectStore {
         long total = mine.size();
         int offset = (page - 1) * size;
         if (offset >= mine.size()) {
-            return new PostPageResult(List.of(), total);
+            return new PostPageResult(List.of(), total, false);
         }
         int end = Math.min(offset + size, mine.size());
         List<PostEntity> items = new ArrayList<>();
         for (PostCollectEntity collect : mine.subList(offset, end)) {
             posts.findReadable(collect.getPostId()).ifPresent(items::add);
         }
-        return new PostPageResult(List.copyOf(items), total);
+        return new PostPageResult(List.copyOf(items), total, end < mine.size());
     }
 
     private boolean isListed(long postId) {

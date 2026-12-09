@@ -17,6 +17,8 @@ import com.learn.app.auth.security.TokenService;
 import com.learn.app.auth.store.AuthUser;
 import com.learn.app.auth.store.UserStatus;
 import com.learn.app.auth.store.UserStore;
+import com.learn.app.repository.PostCursor;
+import com.learn.app.repository.PostCursorCodec;
 import com.learn.app.support.AuthUserFixtures;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
@@ -227,7 +229,7 @@ class PostControllerTest {
     @Test
     @DisplayName("分页参数越界返回 400 并指出越界字段")
     void paginationBounds() throws Exception {
-        for (String param : List.of("size=51", "size=0", "page=0")) {
+        for (String param : List.of("size=101", "size=0", "page=0")) {
             MvcResult result = mockMvc.perform(get("/api/posts?" + param)).andReturn();
             String body = result.getResponse().getContentAsString();
 
@@ -236,6 +238,105 @@ class PostControllerTest {
             assertThat(body)
                     .contains("\"field\":\"" + param.substring(0, param.indexOf('=')) + "\"");
         }
+    }
+
+    @Test
+    @DisplayName("上限内的每页条数 size=100 被接受")
+    void acceptsSizeUpToHundred() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/posts?size=100")).andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        JsonNode body = mapper.readTree(result.getResponse().getContentAsString());
+        assertThat(body.get("code").asInt()).isZero();
+        assertThat(body.at("/data/size").asInt()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("sort 只接受 latest、upvotes、comments")
+    void sortOnlyAcceptsKnownValues() throws Exception {
+        MvcResult invalid = mockMvc.perform(get("/api/posts?sort=hot")).andReturn();
+
+        assertThat(invalid.getResponse().getStatus()).isEqualTo(400);
+        assertThat(invalid.getResponse().getContentAsString())
+                .contains("\"code\":40000")
+                .contains("\"field\":\"sort\"");
+
+        for (String sort : List.of("latest", "upvotes", "comments")) {
+            MvcResult accepted = mockMvc.perform(get("/api/posts").param("sort", sort)).andReturn();
+            assertThat(accepted.getResponse().getStatus()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    @DisplayName("cursor 与 page、计数排序互斥，非法游标均按 cursor 字段返回 400")
+    void cursorMisuseIs400() throws Exception {
+        String valid =
+                PostCursorCodec.encode(new PostCursor(Instant.parse("2026-01-01T00:00:00Z"), 1L));
+        List<MockHttpServletRequestBuilder> rejected =
+                List.of(
+                        get("/api/posts").param("page", "2").param("cursor", valid),
+                        get("/api/posts").param("sort", "upvotes").param("cursor", valid),
+                        get("/api/posts").param("cursor", "not-a-cursor"));
+
+        for (MockHttpServletRequestBuilder builder : rejected) {
+            MvcResult result = mockMvc.perform(builder).andReturn();
+            assertThat(result.getResponse().getStatus()).isEqualTo(400);
+            assertThat(result.getResponse().getContentAsString())
+                    .contains("\"code\":40000")
+                    .contains("\"field\":\"cursor\"");
+        }
+    }
+
+    @Test
+    @DisplayName("分页 6 键：最新发布首页给游标、末尾页与计数排序为 null，hasMore 与末页一致")
+    void pageCarriesCursorFields() throws Exception {
+        String tag = uniqueTag("cursor-page");
+        String token = tokenFor(UserStatus.ACTIVE);
+        createPost(token, "旧", tag, "published");
+        createPost(token, "新", tag, "published");
+
+        JsonNode first =
+                mapper.readTree(body(get("/api/posts").param("tag", tag).param("size", "1")))
+                        .get("data");
+        assertThat(first.get("hasMore").asBoolean()).isTrue();
+        assertThat(first.get("nextCursor").isTextual()).isTrue();
+
+        String cursor = first.get("nextCursor").asText();
+        JsonNode second =
+                mapper.readTree(
+                                body(
+                                        get("/api/posts")
+                                                .param("tag", tag)
+                                                .param("size", "1")
+                                                .param("cursor", cursor)))
+                        .get("data");
+        assertThat(second.get("items")).hasSize(1);
+        assertThat(second.get("items").get(0).get("id").asText())
+                .isNotEqualTo(first.get("items").get(0).get("id").asText());
+        assertThat(second.get("hasMore").asBoolean()).isFalse();
+        assertThat(second.get("nextCursor").isNull()).isTrue();
+
+        JsonNode counted =
+                mapper.readTree(
+                                body(
+                                        get("/api/posts")
+                                                .param("tag", tag)
+                                                .param("size", "1")
+                                                .param("sort", "upvotes")))
+                        .get("data");
+        assertThat(counted.get("hasMore").asBoolean()).isTrue();
+        assertThat(counted.get("nextCursor").isNull()).isTrue();
+
+        JsonNode offsetTail =
+                mapper.readTree(
+                                body(
+                                        get("/api/posts")
+                                                .param("tag", tag)
+                                                .param("size", "1")
+                                                .param("page", "2")))
+                        .get("data");
+        assertThat(offsetTail.get("hasMore").asBoolean()).isFalse();
+        assertThat(offsetTail.get("nextCursor").isNull()).isTrue();
     }
 
     @Test
@@ -279,20 +380,37 @@ class PostControllerTest {
     }
 
     @Test
-    @DisplayName("列表项恰 6 键且不含正文，分页恰 4 键")
+    @DisplayName("列表项恰 9 键且不含正文，计数为数字")
     void listShape() throws Exception {
         String tag = uniqueTag("list-shape");
         createPost(tokenFor(UserStatus.ACTIVE), "列表形状", tag, "published");
 
         JsonNode data = mapper.readTree(body(get("/api/posts").param("tag", tag))).get("data");
 
-        assertThat(keys(data)).containsExactlyInAnyOrder("items", "page", "size", "total");
+        assertThat(keys(data))
+                .containsExactlyInAnyOrder(
+                        "items", "page", "size", "total", "nextCursor", "hasMore");
+        assertThat(data.get("nextCursor").isNull()).isTrue();
+        assertThat(data.get("hasMore").asBoolean()).isFalse();
         JsonNode item = data.get("items").get(0);
         assertThat(keys(item))
                 .containsExactlyInAnyOrder(
-                        "id", "title", "coverImage", "tags", "authorId", "publishedAt");
+                        "id",
+                        "title",
+                        "coverImage",
+                        "tags",
+                        "authorId",
+                        "publishedAt",
+                        "commentCount",
+                        "upCount",
+                        "collectCount");
         assertThat(item.get("id").isTextual()).isTrue();
         assertThat(item.get("authorId").isTextual()).isTrue();
+        for (String count : List.of("commentCount", "upCount", "collectCount")) {
+            assertThat(item.get(count).isNumber()).as(count).isTrue();
+            assertThat(item.get(count).asLong()).isZero();
+        }
+        assertThat(keys(item)).doesNotContain("content");
     }
 
     @Test

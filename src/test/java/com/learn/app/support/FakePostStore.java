@@ -2,7 +2,9 @@ package com.learn.app.support;
 
 import com.learn.app.entity.PostEntity;
 import com.learn.app.entity.PostStatus;
+import com.learn.app.repository.PostCursor;
 import com.learn.app.repository.PostPageResult;
+import com.learn.app.repository.PostQuery;
 import com.learn.app.repository.PostStore;
 import java.time.Clock;
 import java.time.Instant;
@@ -13,7 +15,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
-import org.springframework.lang.Nullable;
 
 /**
  * 测试用的进程内 {@link PostStore}：只服务 service 层单测，不参与生产装配。
@@ -72,25 +73,43 @@ public class FakePostStore implements PostStore {
     }
 
     @Override
-    public PostPageResult findPublished(int page, int size, @Nullable String tag) {
+    public PostPageResult findPublished(PostQuery query) {
         List<PostEntity> matched = new ArrayList<>();
         for (PostEntity post : posts.values()) {
-            if (isListed(post) && (tag == null || post.getTags().contains(tag))) {
+            if (isListed(post) && (query.tag() == null || post.getTags().contains(query.tag()))) {
                 matched.add(post);
             }
         }
+        // 本替身不建模投票与评论计数：计数排序退化为最新发布，排序分派由 JpaPostStoreTest 验证。
         matched.sort(
                 Comparator.comparing(PostEntity::getPublishedAt)
                         .reversed()
                         .thenComparing(PostEntity::getId));
 
         long total = matched.size();
-        int offset = (page - 1) * size;
-        if (offset >= matched.size()) {
-            return new PostPageResult(List.of(), total);
+        if (query.cursorMode()) {
+            List<PostEntity> rest =
+                    matched.stream().filter(post -> isAfter(post, query.cursor())).toList();
+            boolean hasMore = rest.size() > query.size();
+            return new PostPageResult(
+                    List.copyOf(rest.subList(0, Math.min(query.size(), rest.size()))),
+                    total,
+                    hasMore);
         }
-        int end = Math.min(offset + size, matched.size());
-        return new PostPageResult(List.copyOf(matched.subList(offset, end)), total);
+
+        long offset = query.offset();
+        if (offset >= matched.size()) {
+            return new PostPageResult(List.of(), total, false);
+        }
+        int end = (int) Math.min(offset + query.size(), matched.size());
+        return new PostPageResult(
+                List.copyOf(matched.subList((int) offset, end)), total, end < matched.size());
+    }
+
+    /** 与真库一致：发布时间更早、或同时间但标识更大，才排在游标之后。 */
+    private static boolean isAfter(PostEntity post, PostCursor cursor) {
+        int byPublishedAt = post.getPublishedAt().compareTo(cursor.publishedAt());
+        return byPublishedAt < 0 || (byPublishedAt == 0 && post.getId() > cursor.id());
     }
 
     private boolean isListed(PostEntity post) {

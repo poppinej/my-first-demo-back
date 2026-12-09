@@ -40,6 +40,12 @@ public interface PostCommentJpaRepository extends JpaRepository<PostCommentEntit
                     + " AND c.deletedAt IS NULL ORDER BY c.createdAt ASC, c.id ASC")
     List<PostCommentEntity> findReplies(@Param("rootIds") Collection<Long> rootIds);
 
+    /** 一页帖子的评论数：含回复，只数未软删除的行（design D2）。 */
+    @Query(
+            "SELECT c.postId, COUNT(c) FROM PostCommentEntity c"
+                    + " WHERE c.postId IN :postIds AND c.deletedAt IS NULL GROUP BY c.postId")
+    List<Object[]> countByPostIds(@Param("postIds") Collection<Long> postIds);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             "UPDATE PostCommentEntity c SET c.deletedAt = :deletedAt"

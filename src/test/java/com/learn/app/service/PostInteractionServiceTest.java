@@ -7,8 +7,10 @@ import com.learn.app.common.BusinessException;
 import com.learn.app.common.ErrorCode;
 import com.learn.app.dto.PostCreateRequest;
 import com.learn.app.dto.PostInteractionResponse;
+import com.learn.app.dto.PostPageResponse;
 import com.learn.app.entity.VoteType;
 import com.learn.app.support.FakeCollectStore;
+import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
 import com.learn.app.support.FakeVoteStore;
 import com.learn.app.support.MutableClock;
@@ -31,6 +33,7 @@ class PostInteractionServiceTest {
     private FakePostStore postStore;
     private FakeVoteStore voteStore;
     private FakeCollectStore collectStore;
+    private FakePostStatsQuery stats;
     private PostService posts;
     private VoteService votes;
     private CollectService collects;
@@ -42,10 +45,26 @@ class PostInteractionServiceTest {
         postStore = new FakePostStore(clock);
         voteStore = new FakeVoteStore(clock);
         collectStore = new FakeCollectStore(clock, postStore);
-        posts = new PostService(postStore, clock);
+        stats = new FakePostStatsQuery();
+        posts = new PostService(postStore, stats, clock);
         votes = new VoteService(voteStore, posts);
         collects = new CollectService(collectStore, posts);
         service = new PostInteractionService(posts, votes, collects);
+    }
+
+    @Test
+    @DisplayName("我的收藏列表项带三项互动计数")
+    void myCollectionsItemsCarryInteractionCounts() {
+        long postId = publishedPost();
+        collects.collect(postId, VIEWER);
+        stats.put(postId, 2, 4, 1);
+
+        PostPageResponse page = service.myCollections(VIEWER, 1, 20);
+
+        assertThat(page.items()).hasSize(1);
+        assertThat(page.items().get(0).commentCount()).isEqualTo(2);
+        assertThat(page.items().get(0).upCount()).isEqualTo(4);
+        assertThat(page.items().get(0).collectCount()).isEqualTo(1);
     }
 
     @Test

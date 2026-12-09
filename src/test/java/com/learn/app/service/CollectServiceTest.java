@@ -11,6 +11,7 @@ import com.learn.app.dto.PostPageResponse;
 import com.learn.app.entity.PostEntity;
 import com.learn.app.entity.PostStatus;
 import com.learn.app.support.FakeCollectStore;
+import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
 import com.learn.app.support.MutableClock;
 import java.time.Duration;
@@ -31,6 +32,7 @@ class CollectServiceTest {
     private MutableClock clock;
     private FakePostStore postStore;
     private FakeCollectStore collects;
+    private FakePostStatsQuery stats;
     private PostService posts;
     private CollectService service;
 
@@ -39,7 +41,8 @@ class CollectServiceTest {
         clock = new MutableClock(NOW);
         postStore = new FakePostStore(clock);
         collects = new FakeCollectStore(clock, postStore);
-        posts = new PostService(postStore, clock);
+        stats = new FakePostStatsQuery();
+        posts = new PostService(postStore, stats, clock);
         service = new CollectService(collects, posts);
     }
 
@@ -163,6 +166,20 @@ class CollectServiceTest {
         assertThat(page.items())
                 .extracting(PostListItemResponse::id)
                 .containsExactly(String.valueOf(later), String.valueOf(earlier));
+    }
+
+    @Test
+    @DisplayName("我的收藏列表项带三项互动计数")
+    void mineItemsCarryInteractionCounts() {
+        long postId = publishedPost("被统计");
+        service.collect(postId, COLLECTOR);
+        stats.put(postId, 1, 3, 2);
+
+        PostListItemResponse item = service.mine(COLLECTOR, 1, 20).items().get(0);
+
+        assertThat(item.commentCount()).isEqualTo(1);
+        assertThat(item.upCount()).isEqualTo(3);
+        assertThat(item.collectCount()).isEqualTo(2);
     }
 
     @Test

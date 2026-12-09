@@ -7,6 +7,7 @@ import com.learn.app.common.BusinessException;
 import com.learn.app.common.ErrorCode;
 import com.learn.app.dto.PostCreateRequest;
 import com.learn.app.entity.VoteType;
+import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
 import com.learn.app.support.FakeVoteStore;
 import com.learn.app.support.MutableClock;
@@ -33,7 +34,7 @@ class VoteServiceTest {
     void setUp() {
         clock = new MutableClock(NOW);
         votes = new FakeVoteStore(clock);
-        posts = new PostService(new FakePostStore(clock), clock);
+        posts = new PostService(new FakePostStore(clock), new FakePostStatsQuery(), clock);
         service = new VoteService(votes, posts);
     }
 

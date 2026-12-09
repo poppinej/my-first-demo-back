@@ -2,6 +2,8 @@ package com.learn.app.repository;
 
 import com.learn.app.entity.PostVoteEntity;
 import com.learn.app.entity.VoteType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -30,4 +32,12 @@ public interface PostVoteJpaRepository extends JpaRepository<PostVoteEntity, Lon
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM PostVoteEntity v WHERE v.postId = :postId AND v.userId = :userId")
     int deleteByOwner(@Param("postId") long postId, @Param("userId") long userId);
+
+    /** 一页帖子的票数：按票型聚合，本页只关心 up（design D1）。 */
+    @Query(
+            "SELECT v.postId, COUNT(v) FROM PostVoteEntity v"
+                    + " WHERE v.postId IN :postIds AND v.voteType = :voteType"
+                    + " AND v.deletedAt IS NULL GROUP BY v.postId")
+    List<Object[]> countByPostIds(
+            @Param("postIds") Collection<Long> postIds, @Param("voteType") VoteType voteType);
 }

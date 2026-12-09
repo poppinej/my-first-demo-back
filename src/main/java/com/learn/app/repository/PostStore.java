@@ -3,7 +3,6 @@ package com.learn.app.repository;
 import com.learn.app.entity.PostEntity;
 import java.time.Instant;
 import java.util.Optional;
-import org.springframework.lang.Nullable;
 
 /**
  * 帖子持久化接口。
@@ -30,6 +29,6 @@ public interface PostStore {
     /** 软删除；已删除或不存在时返回 {@code false}，保证幂等。 */
     boolean markDeleted(long id, Instant deletedAt);
 
-    /** 公开列表：只含已发布且未删除的帖子，{@code tag} 为 {@code null} 表示不筛选。 */
-    PostPageResult findPublished(int page, int size, @Nullable String tag);
+    /** 公开列表：只含已发布且未删除的帖子，筛选、排序、分页与计数都在实现里完成。 */
+    PostPageResult findPublished(PostQuery query);
 }

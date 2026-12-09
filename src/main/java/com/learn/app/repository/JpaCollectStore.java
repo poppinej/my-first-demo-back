@@ -68,7 +68,7 @@ public class JpaCollectStore implements PostCollectStore {
         long total = collects.countMine(userId);
         long offset = Math.max(0L, ((long) page - 1) * size);
         if (total == 0 || offset >= total) {
-            return new PostPageResult(List.of(), total);
+            return new PostPageResult(List.of(), total, false);
         }
 
         List<Long> ids = collects.findMineIds(userId, size, offset);
@@ -76,6 +76,6 @@ public class JpaCollectStore implements PostCollectStore {
                 posts.findAllById(ids).stream()
                         .collect(Collectors.toMap(PostEntity::getId, Function.identity()));
         List<PostEntity> items = ids.stream().map(byId::get).filter(Objects::nonNull).toList();
-        return new PostPageResult(items, total);
+        return new PostPageResult(items, total, offset + ids.size() < total);
     }
 }

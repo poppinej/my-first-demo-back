@@ -335,9 +335,40 @@ class PostInteractionControllerTest {
         assertThat(data.get("size").asInt()).isEqualTo(20);
         assertThat(data.get("total").asLong()).isEqualTo(21);
         assertThat(data.get("items")).hasSize(20);
+        assertThat(data.get("nextCursor").isNull()).isTrue();
+        assertThat(data.get("hasMore").asBoolean()).isTrue();
         assertThat(keys(data.get("items").get(0)))
                 .containsExactlyInAnyOrder(
-                        "id", "title", "coverImage", "tags", "authorId", "publishedAt");
+                        "id",
+                        "title",
+                        "coverImage",
+                        "tags",
+                        "authorId",
+                        "publishedAt",
+                        "commentCount",
+                        "upCount",
+                        "collectCount");
+    }
+
+    @Test
+    @DisplayName("我的收藏分页上限为 100")
+    void myCollectionsAcceptsSizeUpToHundred() throws Exception {
+        Account collector = account();
+        collect(createPost(collector, "收藏上限", "published"), collector);
+
+        MvcResult accepted = perform(get("/api/me/collections").param("size", "100"), collector);
+        MvcResult rejected = perform(get("/api/me/collections").param("size", "101"), collector);
+
+        assertThat(accepted.getResponse().getStatus()).isEqualTo(200);
+        assertThat(
+                        mapper.readTree(accepted.getResponse().getContentAsString())
+                                .at("/data/size")
+                                .asInt())
+                .isEqualTo(100);
+        assertThat(rejected.getResponse().getStatus()).isEqualTo(400);
+        assertThat(rejected.getResponse().getContentAsString())
+                .contains("\"code\":40000")
+                .contains("\"field\":\"size\"");
     }
 
     @Test

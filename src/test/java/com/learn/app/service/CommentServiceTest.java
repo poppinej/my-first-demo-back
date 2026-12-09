@@ -11,6 +11,7 @@ import com.learn.app.dto.CommentPageResponse;
 import com.learn.app.dto.CommentResponse;
 import com.learn.app.dto.PostCreateRequest;
 import com.learn.app.support.FakeCommentStore;
+import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
 import com.learn.app.support.MutableClock;
 import java.time.Duration;
@@ -40,7 +41,7 @@ class CommentServiceTest {
         clock = new MutableClock(NOW);
         postStore = new FakePostStore(clock);
         comments = new FakeCommentStore(clock);
-        posts = new PostService(postStore, clock);
+        posts = new PostService(postStore, new FakePostStatsQuery(), clock);
         service = new CommentService(comments, posts, clock);
     }
 

@@ -55,7 +55,7 @@ public class CommentController {
             @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码从 1 开始") int page,
             @RequestParam(defaultValue = "20")
                     @Min(value = 1, message = "每页至少 1 条")
-                    @Max(value = 50, message = "每页最多 50 条")
+                    @Max(value = 100, message = "每页最多 100 条")
                     int size,
             @CookieValue(name = AuthCookies.ACCESS_NAME, required = false) String accessToken) {
         return ApiResponse.ok(comments.list(id, page, size, viewers.viewer(accessToken)));

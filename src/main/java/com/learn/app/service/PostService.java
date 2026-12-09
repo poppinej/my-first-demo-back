@@ -9,7 +9,13 @@ import com.learn.app.dto.PostPageResponse;
 import com.learn.app.dto.PostUpdateRequest;
 import com.learn.app.entity.PostEntity;
 import com.learn.app.entity.PostStatus;
+import com.learn.app.repository.PostCursor;
+import com.learn.app.repository.PostCursorCodec;
 import com.learn.app.repository.PostPageResult;
+import com.learn.app.repository.PostQuery;
+import com.learn.app.repository.PostSort;
+import com.learn.app.repository.PostStats;
+import com.learn.app.repository.PostStatsQuery;
 import com.learn.app.repository.PostStore;
 import java.time.Clock;
 import java.time.Instant;
@@ -17,6 +23,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 
@@ -36,10 +43,12 @@ public class PostService {
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
     private final PostStore store;
+    private final PostStatsQuery stats;
     private final Clock clock;
 
-    public PostService(PostStore store, Clock clock) {
+    public PostService(PostStore store, PostStatsQuery stats, Clock clock) {
         this.store = store;
+        this.stats = stats;
         this.clock = clock;
     }
 
@@ -111,19 +120,69 @@ public class PostService {
         return toDetail(requireReadable(id, subject));
     }
 
-    /** 公开列表：只含已发布帖子，排序与 tag 过滤由 store 承担；{@code tag} 为空表示不筛选。 */
-    public PostPageResponse list(int page, int size, String tag) {
-        return toPage(store.findPublished(page, size, tag), page, size);
+    /**
+     * 公开列表：只含已发布帖子，筛选、排序与分页由 store 承担。
+     *
+     * <p>{@code sort} 的三个取值由 controller 的 {@code @Pattern} 先行拦截，这里只做映射； {@code cursor}
+     * 为空时按页码翻页，非空时解码后交给 store（design D4）。
+     */
+    public PostPageResponse list(int page, int size, String tag, String sort, String cursor) {
+        PostSort order = PostSort.fromCode(sort);
+        if (order == null) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM, "排序只能是 latest、upvotes 或 comments");
+        }
+        PostQuery query =
+                new PostQuery(
+                        page,
+                        size,
+                        tag,
+                        order,
+                        cursor == null ? null : PostCursorCodec.decode(cursor));
+        PostPageResult result = store.findPublished(query);
+        return toPage(result, page, size, nextCursor(query, result));
     }
 
     /**
      * 一页帖子实体转成分页响应：公开列表与「我的收藏」共用同一份列表项口径。
      *
-     * <p>两个入口的可见性条件不同（后者还要求本人收藏），但列项形状必须逐字一致。
+     * <p>两个入口的可见性条件不同（后者还要求本人收藏），但列项形状必须逐字一致；三项计数按页批量取， 未命中的帖子按 0 计（design D3）。
      */
     public PostPageResponse toPage(PostPageResult result, int page, int size) {
-        List<PostListItemResponse> items = result.items().stream().map(this::toListItem).toList();
-        return new PostPageResponse(items, page, size, result.total());
+        return toPage(result, page, size, null);
+    }
+
+    /**
+     * 下一页游标：只有最新发布且还有更旧帖子时才有（首页也返回，便于直接转游标）； 计数排序无法用游标继续，收藏列表固定 offset，两者恒为 {@code null}（design D4
+     * / D7）。
+     */
+    private static String nextCursor(PostQuery query, PostPageResult result) {
+        if (query.sort() != PostSort.LATEST || !result.hasMore() || result.items().isEmpty()) {
+            return null;
+        }
+        PostEntity last = result.items().get(result.items().size() - 1);
+        return PostCursorCodec.encode(new PostCursor(last.getPublishedAt(), last.getId()));
+    }
+
+    private PostPageResponse toPage(PostPageResult result, int page, int size, String nextCursor) {
+        Map<Long, PostStats> statsByPost = statsByPost(result.items());
+        List<PostListItemResponse> items =
+                result.items().stream()
+                        .map(
+                                post ->
+                                        toListItem(
+                                                post,
+                                                statsByPost.getOrDefault(
+                                                        post.getId(), PostStats.ZERO)))
+                        .toList();
+        return new PostPageResponse(
+                items, page, size, result.total(), nextCursor, result.hasMore());
+    }
+
+    private Map<Long, PostStats> statsByPost(List<PostEntity> items) {
+        if (items.isEmpty()) {
+            return Map.of();
+        }
+        return stats.countByPostIds(items.stream().map(PostEntity::getId).toList());
     }
 
     /**
@@ -256,14 +315,17 @@ public class PostService {
                 format(post.getUpdatedAt()));
     }
 
-    private PostListItemResponse toListItem(PostEntity post) {
+    private PostListItemResponse toListItem(PostEntity post, PostStats stats) {
         return new PostListItemResponse(
                 String.valueOf(post.getId()),
                 post.getTitle(),
                 post.getCoverImage(),
                 post.getTags(),
                 String.valueOf(post.getAuthorId()),
-                format(post.getPublishedAt()));
+                format(post.getPublishedAt()),
+                stats.commentCount(),
+                stats.upCount(),
+                stats.collectCount());
     }
 
     private String format(Instant instant) {

@@ -5,11 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.learn.app.common.BusinessException;
 import com.learn.app.common.ErrorCode;
+import com.learn.app.common.FieldViolation;
+import com.learn.app.common.FieldViolationPayload;
 import com.learn.app.dto.PostCreateRequest;
 import com.learn.app.dto.PostDetailResponse;
 import com.learn.app.dto.PostListItemResponse;
 import com.learn.app.dto.PostPageResponse;
 import com.learn.app.dto.PostUpdateRequest;
+import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
 import com.learn.app.support.MutableClock;
 import java.time.Duration;
@@ -29,12 +32,14 @@ class PostServiceTest {
     private static final String OTHER_AUTHOR = "8";
 
     private MutableClock clock;
+    private FakePostStatsQuery stats;
     private PostService service;
 
     @BeforeEach
     void setUp() {
         clock = new MutableClock(NOW);
-        service = new PostService(new FakePostStore(clock), clock);
+        stats = new FakePostStatsQuery();
+        service = new PostService(new FakePostStore(clock), stats, clock);
     }
 
     @Test
@@ -390,7 +395,7 @@ class PostServiceTest {
         publishedPost("kept");
         service.create(create("草稿", "正文", null, List.of(), null), AUTHOR);
 
-        PostPageResponse page = service.list(1, 20, null);
+        PostPageResponse page = service.list(1, 20, null, "latest", null);
 
         assertThat(page.page()).isEqualTo(1);
         assertThat(page.size()).isEqualTo(20);
@@ -406,12 +411,61 @@ class PostServiceTest {
         clock.advance(Duration.ofMinutes(1));
         PostDetailResponse third = publishedPost("third");
 
-        PostPageResponse page = service.list(1, 20, null);
+        PostPageResponse page = service.list(1, 20, null, "latest", null);
 
         assertThat(page.items())
                 .extracting(PostListItemResponse::id)
                 .containsExactly(third.id(), first.id(), second.id());
-        assertThat(service.list(1, 20, null).items()).isEqualTo(page.items());
+        assertThat(service.list(1, 20, null, "latest", null).items()).isEqualTo(page.items());
+    }
+
+    @Test
+    @DisplayName("列表：最新发布且有更多时给出 nextCursor，末页与计数排序为 null")
+    void cursorModeEncodesNextCursor() {
+        publishedPost("older");
+        clock.advance(Duration.ofMinutes(1));
+        publishedPost("newer");
+
+        PostPageResponse firstPage = service.list(1, 1, null, "latest", null);
+        assertThat(firstPage.items())
+                .extracting(PostListItemResponse::title)
+                .containsExactly("newer");
+        assertThat(firstPage.hasMore()).isTrue();
+        assertThat(firstPage.nextCursor()).isNotBlank();
+
+        PostPageResponse secondPage = service.list(1, 1, null, "latest", firstPage.nextCursor());
+        assertThat(secondPage.items())
+                .extracting(PostListItemResponse::title)
+                .containsExactly("older");
+        assertThat(secondPage.page()).isEqualTo(1);
+        assertThat(secondPage.hasMore()).isFalse();
+        assertThat(secondPage.nextCursor()).isNull();
+
+        PostPageResponse offsetPage = service.list(2, 1, null, "latest", null);
+        assertThat(offsetPage.hasMore()).isFalse();
+        assertThat(offsetPage.nextCursor()).isNull();
+
+        PostPageResponse counted = service.list(1, 1, null, "upvotes", null);
+        assertThat(counted.hasMore()).isTrue();
+        assertThat(counted.nextCursor()).isNull();
+    }
+
+    @Test
+    @DisplayName("列表：游标格式非法按 cursor 字段拒绝")
+    void rejectsMalformedCursor() {
+        assertThatThrownBy(() -> service.list(1, 20, null, "latest", "not-a-cursor"))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        exception -> {
+                            assertThat(exception.errorCode()).isEqualTo(ErrorCode.INVALID_PARAM);
+                            assertThat(exception.data())
+                                    .isInstanceOfSatisfying(
+                                            FieldViolationPayload.class,
+                                            payload ->
+                                                    assertThat(payload.fields())
+                                                            .extracting(FieldViolation::field)
+                                                            .containsExactly("cursor"));
+                        });
     }
 
     @Test
@@ -420,13 +474,40 @@ class PostServiceTest {
         service.create(create("food", "正文", null, List.of("food"), "published"), AUTHOR);
         service.create(create("city", "正文", null, List.of("city-walk"), "published"), AUTHOR);
 
-        PostPageResponse food = service.list(1, 20, "food");
+        PostPageResponse food = service.list(1, 20, "food", "latest", null);
         assertThat(food.total()).isEqualTo(1);
         assertThat(food.items()).extracting(PostListItemResponse::title).containsExactly("food");
 
-        PostPageResponse unknown = service.list(1, 20, "nightlife");
+        PostPageResponse unknown = service.list(1, 20, "nightlife", "latest", null);
         assertThat(unknown.items()).isEmpty();
         assertThat(unknown.total()).isZero();
+    }
+
+    @Test
+    @DisplayName("列表项：三项互动计数来自统计源，未命中的按 0")
+    void listItemsCarryInteractionCounts() {
+        PostDetailResponse counted = publishedPost("被统计");
+        publishedPost("安静");
+        stats.put(Long.parseLong(counted.id()), 3, 5, 2);
+
+        List<PostListItemResponse> items = service.list(1, 20, null, "latest", null).items();
+
+        PostListItemResponse busy =
+                items.stream()
+                        .filter(item -> item.id().equals(counted.id()))
+                        .findFirst()
+                        .orElseThrow();
+        PostListItemResponse quiet =
+                items.stream()
+                        .filter(item -> !item.id().equals(counted.id()))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(busy.commentCount()).isEqualTo(3);
+        assertThat(busy.upCount()).isEqualTo(5);
+        assertThat(busy.collectCount()).isEqualTo(2);
+        assertThat(quiet.commentCount()).isZero();
+        assertThat(quiet.upCount()).isZero();
+        assertThat(quiet.collectCount()).isZero();
     }
 
     @Test
@@ -436,7 +517,7 @@ class PostServiceTest {
         long removed = Long.parseLong(publishedPost("removed").id());
         service.delete(removed, AUTHOR);
 
-        PostPageResponse page = service.list(1, 20, null);
+        PostPageResponse page = service.list(1, 20, null, "latest", null);
 
         assertThat(page.items()).extracting(PostListItemResponse::title).containsExactly("kept");
         assertThat(page.total()).isEqualTo(1);

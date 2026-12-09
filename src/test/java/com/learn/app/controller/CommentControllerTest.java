@@ -341,13 +341,13 @@ class CommentControllerTest {
     }
 
     @Test
-    @DisplayName("分页参数越界：page=0 或 size=51 都是 400")
+    @DisplayName("分页参数越界：page=0 或 size=101 都是 400")
     void rejectsOutOfRangePagination() throws Exception {
         Account author = account();
         String postId = createPost(author, "分页越界", "published");
 
         MvcResult zeroPage = perform(get("/api/posts/" + postId + "/comments?page=0"), null);
-        MvcResult bigSize = perform(get("/api/posts/" + postId + "/comments?size=51"), null);
+        MvcResult bigSize = perform(get("/api/posts/" + postId + "/comments?size=101"), null);
 
         assertThat(zeroPage.getResponse().getStatus()).isEqualTo(400);
         assertThat(
@@ -361,6 +361,22 @@ class CommentControllerTest {
                                 .at("/data/fields/0/field")
                                 .asText())
                 .isEqualTo("size");
+    }
+
+    @Test
+    @DisplayName("上限内的每页条数 size=100 被接受")
+    void acceptsSizeUpToHundred() throws Exception {
+        Account author = account();
+        String postId = createPost(author, "上限内", "published");
+
+        MvcResult result = perform(get("/api/posts/" + postId + "/comments?size=100"), null);
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        assertThat(
+                        mapper.readTree(result.getResponse().getContentAsString())
+                                .at("/data/size")
+                                .asInt())
+                .isEqualTo(100);
     }
 
     @Test
