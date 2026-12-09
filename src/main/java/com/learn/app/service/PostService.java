@@ -113,7 +113,15 @@ public class PostService {
 
     /** 公开列表：只含已发布帖子，排序与 tag 过滤由 store 承担；{@code tag} 为空表示不筛选。 */
     public PostPageResponse list(int page, int size, String tag) {
-        PostPageResult result = store.findPublished(page, size, tag);
+        return toPage(store.findPublished(page, size, tag), page, size);
+    }
+
+    /**
+     * 一页帖子实体转成分页响应：公开列表与「我的收藏」共用同一份列表项口径。
+     *
+     * <p>两个入口的可见性条件不同（后者还要求本人收藏），但列项形状必须逐字一致。
+     */
+    public PostPageResponse toPage(PostPageResult result, int page, int size) {
         List<PostListItemResponse> items = result.items().stream().map(this::toListItem).toList();
         return new PostPageResponse(items, page, size, result.total());
     }
@@ -122,14 +130,33 @@ public class PostService {
      * 可见性判定：已删除与不存在同形，草稿只对作者本人可见（design D16）。
      *
      * <p>凭证缺省或不可解析都按匿名处理（值为 {@code 0}，不是合法的雪花标识），读端点不因坏凭证变成 401。
+     *
+     * <p>公开给投票、收藏、评论三处复用：各写一份就会漏改（design D9）。
      */
-    private PostEntity requireReadable(long id, Optional<String> subject) {
-        long viewer = optionalAuthorId(subject);
+    public PostEntity requireReadable(long id, Optional<String> subject) {
+        long viewer = viewerIdOf(subject);
         PostEntity post = store.findReadable(id).orElseThrow(PostService::notFound);
         if (post.getStatus() == PostStatus.DRAFT && post.getAuthorId() != viewer) {
             throw notFound();
         }
         return post;
+    }
+
+    /**
+     * 写端点的可见性判定：不存在与已删除同形（404），他人草稿也是 404；作者对本人草稿返回 {@code 40001}。
+     *
+     * <p>为什么不复用 {@link #requireAuthor}：互动不要求“是作者”，只要求“帖子可互动”。草稿不能投票、收藏、评论，
+     * 但他人看到草稿不能被提示“这是别人的草稿”——所以他人草稿必须回到与不存在同形的 404（design D9）。
+     */
+    public PostEntity requireInteractable(long id, long viewerId) {
+        PostEntity post = store.findReadable(id).orElseThrow(PostService::notFound);
+        if (post.getStatus() == PostStatus.PUBLISHED) {
+            return post;
+        }
+        if (post.getAuthorId() != viewerId) {
+            throw notFound();
+        }
+        throw new BusinessException(ErrorCode.BUSINESS_ERROR, "草稿不能互动，请先发布");
     }
 
     /**
@@ -195,7 +222,7 @@ public class PostService {
     }
 
     /** 读端点的凭证宽容解析：缺省或非十进制都当匿名（{@code 0} 不是合法雪花标识）。 */
-    private long optionalAuthorId(Optional<String> subject) {
+    public long viewerIdOf(Optional<String> subject) {
         if (subject == null || subject.isEmpty()) {
             return 0L;
         }

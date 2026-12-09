@@ -102,6 +102,28 @@ class PostRequestValidationTest {
         assertThat(invalidFields(request)).contains("title");
     }
 
+    @Test
+    @DisplayName("投票 type 只接受 up 与 down，且不能为空")
+    void rejectsUnknownVoteType() {
+        assertThat(invalidFields(new VoteRequest("like"))).containsExactly("type");
+        assertThat(invalidFields(new VoteRequest(""))).containsExactly("type");
+        assertThat(invalidFields(new VoteRequest(null))).containsExactly("type");
+        assertThat(invalidFields(new VoteRequest("up"))).isEmpty();
+        assertThat(invalidFields(new VoteRequest("down"))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("评论 content 不能为空白或超过 2000 字符，parentCommentId 只接受数字")
+    void rejectsInvalidComment() {
+        assertThat(invalidFields(new CommentCreateRequest("   ", null))).containsExactly("content");
+        assertThat(invalidFields(new CommentCreateRequest("x".repeat(2001), null)))
+                .containsExactly("content");
+        assertThat(invalidFields(new CommentCreateRequest("ok", "abc")))
+                .containsExactly("parentCommentId");
+        assertThat(invalidFields(new CommentCreateRequest("ok", "8901234567890123456"))).isEmpty();
+        assertThat(invalidFields(new CommentCreateRequest("ok", null))).isEmpty();
+    }
+
     private Set<String> invalidFields(Object request) {
         return VALIDATOR.validate(request).stream()
                 .map(violation -> componentName(violation.getPropertyPath().toString()))

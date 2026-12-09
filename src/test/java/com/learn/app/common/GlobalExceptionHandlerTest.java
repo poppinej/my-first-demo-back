@@ -54,6 +54,16 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("删除他人评论返回 403 与 40302，且 data 为空")
+    void commentForbiddenMapsToForbiddenStatus() throws Exception {
+        mockMvc.perform(get("/api/probe/comment-forbidden"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(40302))
+                .andExpect(jsonPath("$.message").value("无权删除该评论"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
     @DisplayName("未捕获异常返回 500 与通用错误码")
     void unexpectedExceptionReturnsInternalError() throws Exception {
         mockMvc.perform(get("/api/probe/boom"))

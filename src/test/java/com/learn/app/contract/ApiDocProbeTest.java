@@ -67,7 +67,13 @@ class ApiDocProbeTest {
                         "/api/auth/verify/confirm",
                         "/api/auth/verify/resend",
                         "/api/posts",
-                        "/api/posts/{id}");
+                        "/api/posts/{id}",
+                        "/api/posts/{id}/interactions",
+                        "/api/posts/{id}/vote",
+                        "/api/posts/{id}/collect",
+                        "/api/posts/{id}/comments",
+                        "/api/comments/{commentId}",
+                        "/api/me/collections");
     }
 
     @Test

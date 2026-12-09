@@ -55,6 +55,11 @@ public class ProbeController {
         throw new BusinessException(ErrorCode.POST_FORBIDDEN);
     }
 
+    @GetMapping("/comment-forbidden")
+    public ApiResponse<Void> commentForbidden() {
+        throw new BusinessException(ErrorCode.COMMENT_FORBIDDEN);
+    }
+
     @GetMapping("/boom")
     public ApiResponse<Void> boom() {
         throw new IllegalStateException("boom: select * from user_secret");

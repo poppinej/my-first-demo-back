@@ -306,6 +306,61 @@ class PostServiceTest {
     }
 
     @Test
+    @DisplayName("互动：作者本人草稿可读但不能互动，返回 40001")
+    void authorCannotInteractWithOwnDraft() {
+        long draftId =
+                Long.parseLong(
+                        service.create(create("草稿", "正文", null, List.of(), null), AUTHOR).id());
+
+        assertThat(service.read(draftId, Optional.of(AUTHOR)).status()).isEqualTo("draft");
+        assertThatThrownBy(() -> service.requireInteractable(draftId, Long.parseLong(AUTHOR)))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        exception ->
+                                assertThat(exception.errorCode())
+                                        .isEqualTo(ErrorCode.BUSINESS_ERROR));
+    }
+
+    @Test
+    @DisplayName("互动：他人草稿的互动请求与标识不存在同形，均为 40400")
+    void othersCannotInteractWithDraft() {
+        long draftId =
+                Long.parseLong(
+                        service.create(create("草稿", "正文", null, List.of(), null), AUTHOR).id());
+
+        assertThatThrownBy(() -> service.requireInteractable(draftId, Long.parseLong(OTHER_AUTHOR)))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        exception ->
+                                assertThat(exception.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        assertThatThrownBy(() -> service.requireInteractable(9_999L, Long.parseLong(OTHER_AUTHOR)))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        exception ->
+                                assertThat(exception.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("互动：已发布帖子可互动，已删除帖子不可互动")
+    void interactableFollowsPostVisibility() {
+        long publishedId = Long.parseLong(publishedPost("已发布").id());
+
+        assertThat(service.requireInteractable(publishedId, Long.parseLong(OTHER_AUTHOR)).getId())
+                .isEqualTo(publishedId);
+
+        service.delete(publishedId, AUTHOR);
+
+        assertThatThrownBy(
+                        () ->
+                                service.requireInteractable(
+                                        publishedId, Long.parseLong(OTHER_AUTHOR)))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        exception ->
+                                assertThat(exception.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
     @DisplayName("详情：无效凭证按匿名处理，不阻断公开读")
     void invalidSubjectIsTreatedAsAnonymous() {
         PostDetailResponse created = publishedPost("已发布");

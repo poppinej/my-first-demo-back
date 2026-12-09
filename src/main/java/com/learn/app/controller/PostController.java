@@ -1,7 +1,6 @@
 package com.learn.app.controller;
 
 import com.learn.app.auth.security.AuthCookies;
-import com.learn.app.auth.service.AuthService;
 import com.learn.app.common.ApiResponse;
 import com.learn.app.common.BusinessException;
 import com.learn.app.dto.PostCreateRequest;
@@ -13,7 +12,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
-import java.util.Optional;
 import org.springframework.http.MediaType;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -42,11 +40,11 @@ public class PostController {
     private static final String TAG_PATTERN = "[a-z0-9]+(-[a-z0-9]+)*";
 
     private final PostService posts;
-    private final AuthService auth;
+    private final ViewerResolver viewers;
 
-    public PostController(PostService posts, AuthService auth) {
+    public PostController(PostService posts, ViewerResolver viewers) {
         this.posts = posts;
-        this.auth = auth;
+        this.viewers = viewers;
     }
 
     @GetMapping
@@ -66,14 +64,14 @@ public class PostController {
     public ApiResponse<PostDetailResponse> detail(
             @PathVariable long id,
             @CookieValue(name = AuthCookies.ACCESS_NAME, required = false) String accessToken) {
-        return ApiResponse.ok(posts.read(id, viewer(accessToken)));
+        return ApiResponse.ok(posts.read(id, viewers.viewer(accessToken)));
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<PostDetailResponse> create(
             @Valid @RequestBody PostCreateRequest request,
             @CookieValue(name = AuthCookies.ACCESS_NAME, required = false) String accessToken) {
-        return ApiResponse.ok(posts.create(request, subject(accessToken)));
+        return ApiResponse.ok(posts.create(request, viewers.subject(accessToken)));
     }
 
     @PatchMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -81,28 +79,14 @@ public class PostController {
             @PathVariable long id,
             @Valid @RequestBody PostUpdateRequest request,
             @CookieValue(name = AuthCookies.ACCESS_NAME, required = false) String accessToken) {
-        return ApiResponse.ok(posts.update(id, request, subject(accessToken)));
+        return ApiResponse.ok(posts.update(id, request, viewers.subject(accessToken)));
     }
 
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(
             @PathVariable long id,
             @CookieValue(name = AuthCookies.ACCESS_NAME, required = false) String accessToken) {
-        posts.delete(id, subject(accessToken));
+        posts.delete(id, viewers.subject(accessToken));
         return ApiResponse.ok(null);
-    }
-
-    /** 写端点的调用方标识：401 / 403 / 423 全部由这条既有链产生。 */
-    private String subject(String accessToken) {
-        return auth.currentUser(accessToken).id();
-    }
-
-    /** 读端点宽容凭证：坏 token、未验证、锁定账号都按匿名处理，公开内容不因此不可读。 */
-    private Optional<String> viewer(String accessToken) {
-        try {
-            return Optional.of(subject(accessToken));
-        } catch (BusinessException ignored) {
-            return Optional.empty();
-        }
     }
 }
