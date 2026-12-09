@@ -23,11 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 /** 验收首页数据端点：运营卡片、热门帖子与热门景点契约。 */
 @SpringBootTest
 @AutoConfigureMockMvc
-@TestPropertySource(
-        properties = {
-            "app.hot-posts.location=classpath:hot-posts-test.json",
-            "app.attractions.location=classpath:attractions-test.json"
-        })
+@TestPropertySource(properties = "app.hot-posts.location=classpath:hot-posts-test.json")
 class HomeControllerTest {
 
     /** 固定当前时间，保证近 7 日窗口断言稳定。 */
@@ -119,22 +115,22 @@ class HomeControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/home/attractions 默认返回评分 TOP8，内部字段不下发")
+    @DisplayName("GET /api/home/attractions 默认返回种子数据评分 TOP8，内部字段不下发")
     void listsDefaultAttractions() throws Exception {
         mockMvc.perform(get("/api/home/attractions"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.message").value("ok"))
                 .andExpect(jsonPath("$.data", hasSize(8)))
-                .andExpect(jsonPath("$.data[0].id").value("a1"))
-                .andExpect(jsonPath("$.data[0].name").isNotEmpty())
-                .andExpect(jsonPath("$.data[0].imageUrl").value("/attractions/a1.jpg"))
+                .andExpect(jsonPath("$.data[0].id").value("forbidden-city-palace"))
+                .andExpect(jsonPath("$.data[0].name").value("故宫博物院"))
+                .andExpect(jsonPath("$.data[0].imageUrl").value("/attractions/attraction-1.jpg"))
                 .andExpect(jsonPath("$.data[0].rating").value(4.9))
                 .andExpect(jsonPath("$.data[0].url").isNotEmpty())
                 .andExpect(jsonPath("$.data[0].*", hasSize(5)))
                 .andExpect(jsonPath("$.data[0].city").doesNotExist())
                 .andExpect(jsonPath("$.data[0].topic").doesNotExist())
-                .andExpect(jsonPath("$.data[7].id").value("a8"));
+                .andExpect(jsonPath("$.data[7].id").value("nanluoguxiang-hutong"));
     }
 
     @Test
@@ -143,10 +139,24 @@ class HomeControllerTest {
         mockMvc.perform(get("/api/home/attractions").param("city", "chengdu"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(2)))
-                .andExpect(jsonPath("$.data[0].id").value("a5"))
-                .andExpect(jsonPath("$.data[1].id").value("a8"));
+                .andExpect(jsonPath("$.data[0].id").value("chengdu-panda-base"))
+                .andExpect(jsonPath("$.data[1].id").value("chengdu-hotpot-street"));
 
         mockMvc.perform(get("/api/home/attractions").param("city", "atlantis"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("GET /api/home/attractions 按主题过滤，未知主题返回空数组")
+    void filtersAttractionsByTopic() throws Exception {
+        mockMvc.perform(get("/api/home/attractions").param("topic", "food"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].id").value("chengdu-hotpot-street"));
+
+        mockMvc.perform(get("/api/home/attractions").param("topic", "shopping"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data", hasSize(0)));

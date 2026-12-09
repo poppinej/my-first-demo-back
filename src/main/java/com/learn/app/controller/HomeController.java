@@ -1,9 +1,9 @@
 package com.learn.app.controller;
 
 import com.learn.app.common.ApiResponse;
-import com.learn.app.config.AttractionCatalog;
 import com.learn.app.config.HotPostCatalog;
 import com.learn.app.config.OpsCardCatalog;
+import com.learn.app.repository.AttractionStore;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -15,7 +15,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 首页数据接口：运营卡片、热门帖子与热门景点，过滤/排序/裁剪由各自目录完成。
+ * 首页数据接口：运营卡片、热门帖子与热门景点。
+ *
+ * <p>景点读数据库（{@link AttractionStore}），运营卡片与热门帖子仍读静态目录。
  *
  * <p>参数级约束由方法级校验处理，失败时统一映射为 400 + 40000。
  */
@@ -29,15 +31,15 @@ public class HomeController {
 
     private final OpsCardCatalog opsCardCatalog;
     private final HotPostCatalog hotPostCatalog;
-    private final AttractionCatalog attractionCatalog;
+    private final AttractionStore attractionStore;
 
     public HomeController(
             OpsCardCatalog opsCardCatalog,
             HotPostCatalog hotPostCatalog,
-            AttractionCatalog attractionCatalog) {
+            AttractionStore attractionStore) {
         this.opsCardCatalog = opsCardCatalog;
         this.hotPostCatalog = hotPostCatalog;
-        this.attractionCatalog = attractionCatalog;
+        this.attractionStore = attractionStore;
     }
 
     @GetMapping("/ops-cards")
@@ -78,6 +80,6 @@ public class HomeController {
             @RequestParam(required = false)
                     @Pattern(regexp = KEBAB_CASE, message = "必须是 kebab-case 标识")
                     String topic) {
-        return ApiResponse.ok(attractionCatalog.list(limit, city, topic));
+        return ApiResponse.ok(attractionStore.list(limit, city, topic));
     }
 }
