@@ -1,6 +1,11 @@
 spring:
   application:
     name: ${APP_NAME:learn-app}
+  # 排行榜缓存连接；缓存不可用时端点自动降级读数据库（ADR-0012）
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   # 凭据只从环境读：未注入时启动即报出缺失的变量名，不会退化为进程内存储
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/wanderchina?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true}
@@ -24,6 +29,9 @@ server:
 
 app:
   version: ${APP_VERSION:0.0.1-SNAPSHOT}
+  ranking-cache:
+    enabled: ${RANKING_CACHE_ENABLED:true}
+    ttl: ${RANKING_CACHE_TTL:5m}
   # 雪花生成器的 10 位机器号；单机部署固定 0，多实例时每个实例不同
   id:
     worker-id: ${ID_WORKER_ID:0}
