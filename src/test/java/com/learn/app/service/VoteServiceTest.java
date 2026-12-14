@@ -6,7 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.learn.app.common.BusinessException;
 import com.learn.app.common.ErrorCode;
 import com.learn.app.dto.PostCreateRequest;
+import com.learn.app.entity.NotificationEntity;
+import com.learn.app.entity.NotificationType;
 import com.learn.app.entity.VoteType;
+import com.learn.app.support.FakeActorProfileStore;
+import com.learn.app.support.FakeNotificationStore;
 import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
 import com.learn.app.support.FakeVoteStore;
@@ -17,7 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验收投票的切换语义、一人一票与可见性委托，不经过 HTTP 层。 */
+/** 验收投票的切换语义、一人一票、可见性委托与点赞通知，不经过 HTTP 层。 */
 class VoteServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00.123Z");
@@ -27,6 +31,7 @@ class VoteServiceTest {
 
     private MutableClock clock;
     private FakeVoteStore votes;
+    private FakeNotificationStore notifications;
     private PostService posts;
     private VoteService service;
 
@@ -34,8 +39,13 @@ class VoteServiceTest {
     void setUp() {
         clock = new MutableClock(NOW);
         votes = new FakeVoteStore(clock);
+        notifications = new FakeNotificationStore(clock);
         posts = new PostService(new FakePostStore(clock), new FakePostStatsQuery(), clock);
-        service = new VoteService(votes, posts);
+        service =
+                new VoteService(
+                        votes,
+                        posts,
+                        new NotificationService(notifications, new FakeActorProfileStore(), clock));
     }
 
     @Test
@@ -117,6 +127,61 @@ class VoteServiceTest {
                         BusinessException.class,
                         exception ->
                                 assertThat(exception.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("点赞写入一条通知：接收人是作者，操作者是点赞者，标题取自帖子")
+    void upVoteRecordsNotification() {
+        long postId = publishedPost();
+
+        service.vote(postId, VoteType.UP, VOTER);
+
+        assertThat(notifications.all()).hasSize(1);
+        NotificationEntity saved = notifications.all().get(0);
+        assertThat(saved.getType()).isEqualTo(NotificationType.POST_VOTE);
+        assertThat(saved.getRecipientId()).isEqualTo(Long.parseLong(AUTHOR));
+        assertThat(saved.getActorId()).isEqualTo(VOTER);
+        assertThat(saved.getPostId()).isEqualTo(postId);
+        assertThat(saved.getPostTitle()).isEqualTo("标题");
+        assertThat(saved.getCommentId()).isNull();
+        assertThat(saved.getReadAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("反对票不产生通知：通知口径只有「赞了你的攻略」")
+    void downVoteDoesNotNotify() {
+        long postId = publishedPost();
+
+        service.vote(postId, VoteType.DOWN, VOTER);
+
+        assertThat(notifications.size()).isZero();
+    }
+
+    @Test
+    @DisplayName("取消点赞与改为反对票都撤销通知，改回点赞再写一条")
+    void cancelAndSwitchRevokeNotification() {
+        long postId = publishedPost();
+        service.vote(postId, VoteType.UP, VOTER);
+
+        service.vote(postId, VoteType.UP, VOTER);
+        assertThat(notifications.size()).isZero();
+
+        service.vote(postId, VoteType.UP, VOTER);
+        service.vote(postId, VoteType.DOWN, VOTER);
+        assertThat(notifications.size()).isZero();
+
+        service.vote(postId, VoteType.UP, VOTER);
+        assertThat(notifications.size()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("作者给自己点赞不产生通知")
+    void selfVoteIsNotNotified() {
+        long postId = publishedPost();
+
+        service.vote(postId, VoteType.UP, Long.parseLong(AUTHOR));
+
+        assertThat(notifications.size()).isZero();
     }
 
     @Test

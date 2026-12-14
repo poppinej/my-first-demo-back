@@ -10,7 +10,11 @@ import com.learn.app.dto.CommentCreateRequest;
 import com.learn.app.dto.CommentPageResponse;
 import com.learn.app.dto.CommentResponse;
 import com.learn.app.dto.PostCreateRequest;
+import com.learn.app.entity.NotificationEntity;
+import com.learn.app.entity.NotificationType;
+import com.learn.app.support.FakeActorProfileStore;
 import com.learn.app.support.FakeCommentStore;
+import com.learn.app.support.FakeNotificationStore;
 import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
 import com.learn.app.support.MutableClock;
@@ -22,7 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验收评论的两层结构与删除权限，不经过 HTTP 层。 */
+/** 验收评论的两层结构、删除权限与评论通知，不经过 HTTP 层。 */
 class CommentServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00.123Z");
@@ -33,6 +37,7 @@ class CommentServiceTest {
     private MutableClock clock;
     private FakePostStore postStore;
     private FakeCommentStore comments;
+    private FakeNotificationStore notifications;
     private PostService posts;
     private CommentService service;
 
@@ -42,7 +47,71 @@ class CommentServiceTest {
         postStore = new FakePostStore(clock);
         comments = new FakeCommentStore(clock);
         posts = new PostService(postStore, new FakePostStatsQuery(), clock);
-        service = new CommentService(comments, posts, clock);
+        notifications = new FakeNotificationStore(clock);
+        service =
+                new CommentService(
+                        comments,
+                        posts,
+                        new NotificationService(notifications, new FakeActorProfileStore(), clock),
+                        clock);
+    }
+
+    @Test
+    @DisplayName("顶层评论通知帖子作者：类型 post_comment，不带评论标识")
+    void topLevelCommentNotifiesPostAuthor() {
+        long postId = publishedPost("标题");
+
+        service.create(postId, request("写得很清楚", null), READER);
+
+        assertThat(notifications.all()).hasSize(1);
+        NotificationEntity saved = notifications.all().get(0);
+        assertThat(saved.getType()).isEqualTo(NotificationType.POST_COMMENT);
+        assertThat(saved.getRecipientId()).isEqualTo(Long.parseLong(AUTHOR));
+        assertThat(saved.getActorId()).isEqualTo(READER);
+        assertThat(saved.getPostId()).isEqualTo(postId);
+        assertThat(saved.getPostTitle()).isEqualTo("标题");
+        assertThat(saved.getCommentId()).isNull();
+    }
+
+    @Test
+    @DisplayName("回复通知父评论作者：类型 comment_reply，带出新回复标识")
+    void replyNotifiesParentAuthor() {
+        long postId = publishedPost("标题");
+        long rootId = idOf(service.create(postId, request("顶层", null), READER));
+        notifications.clear();
+
+        long replyId = idOf(service.create(postId, request("我也这么想", rootId), OTHER));
+
+        assertThat(notifications.all()).hasSize(1);
+        NotificationEntity saved = notifications.all().get(0);
+        assertThat(saved.getType()).isEqualTo(NotificationType.COMMENT_REPLY);
+        assertThat(saved.getRecipientId()).isEqualTo(READER);
+        assertThat(saved.getActorId()).isEqualTo(OTHER);
+        assertThat(saved.getPostId()).isEqualTo(postId);
+        assertThat(saved.getCommentId()).isEqualTo(replyId);
+    }
+
+    @Test
+    @DisplayName("在自己帖子上评论与自回复都不产生通知")
+    void selfCommentIsNotNotified() {
+        long postId = publishedPost("标题");
+        long authorId = Long.parseLong(AUTHOR);
+
+        long rootId = idOf(service.create(postId, request("自评", null), authorId));
+        service.create(postId, request("自回复", rootId), authorId);
+
+        assertThat(notifications.size()).isZero();
+    }
+
+    @Test
+    @DisplayName("删除评论不撤销通知：规格要求通知保留，点进去看到已删除")
+    void deletingCommentKeepsNotification() {
+        long postId = publishedPost("标题");
+        long commentId = idOf(service.create(postId, request("会被删除", null), READER));
+
+        service.delete(commentId, READER);
+
+        assertThat(notifications.size()).isEqualTo(1);
     }
 
     @Test

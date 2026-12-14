@@ -8,9 +8,13 @@ import com.learn.app.common.ErrorCode;
 import com.learn.app.dto.PostCreateRequest;
 import com.learn.app.dto.PostListItemResponse;
 import com.learn.app.dto.PostPageResponse;
+import com.learn.app.entity.NotificationEntity;
+import com.learn.app.entity.NotificationType;
 import com.learn.app.entity.PostEntity;
 import com.learn.app.entity.PostStatus;
+import com.learn.app.support.FakeActorProfileStore;
 import com.learn.app.support.FakeCollectStore;
+import com.learn.app.support.FakeNotificationStore;
 import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
 import com.learn.app.support.MutableClock;
@@ -21,7 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验收收藏的切换语义、一人一收与「我的收藏」可见性，不经过 HTTP 层。 */
+/** 验收收藏的切换语义、一人一收、「我的收藏」可见性与收藏通知，不经过 HTTP 层。 */
 class CollectServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00.123Z");
@@ -32,6 +36,7 @@ class CollectServiceTest {
     private MutableClock clock;
     private FakePostStore postStore;
     private FakeCollectStore collects;
+    private FakeNotificationStore notifications;
     private FakePostStatsQuery stats;
     private PostService posts;
     private CollectService service;
@@ -43,7 +48,12 @@ class CollectServiceTest {
         collects = new FakeCollectStore(clock, postStore);
         stats = new FakePostStatsQuery();
         posts = new PostService(postStore, stats, clock);
-        service = new CollectService(collects, posts);
+        notifications = new FakeNotificationStore(clock);
+        service =
+                new CollectService(
+                        collects,
+                        posts,
+                        new NotificationService(notifications, new FakeActorProfileStore(), clock));
     }
 
     @Test
@@ -132,6 +142,47 @@ class CollectServiceTest {
                         BusinessException.class,
                         exception ->
                                 assertThat(exception.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("收藏写入一条通知：接收人是作者，操作者是收藏者，标题取自帖子")
+    void collectRecordsNotification() {
+        long postId = publishedPost("标题");
+
+        service.collect(postId, COLLECTOR);
+
+        assertThat(notifications.all()).hasSize(1);
+        NotificationEntity saved = notifications.all().get(0);
+        assertThat(saved.getType()).isEqualTo(NotificationType.POST_COLLECT);
+        assertThat(saved.getRecipientId()).isEqualTo(Long.parseLong(AUTHOR));
+        assertThat(saved.getActorId()).isEqualTo(COLLECTOR);
+        assertThat(saved.getPostId()).isEqualTo(postId);
+        assertThat(saved.getPostTitle()).isEqualTo("标题");
+        assertThat(saved.getCommentId()).isNull();
+        assertThat(saved.getReadAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("取消收藏后通知消失，重新收藏再写一条")
+    void cancelRemovesNotification() {
+        long postId = publishedPost("标题");
+        service.collect(postId, COLLECTOR);
+
+        service.collect(postId, COLLECTOR);
+        assertThat(notifications.size()).isZero();
+
+        service.collect(postId, COLLECTOR);
+        assertThat(notifications.size()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("作者收藏自己的帖子不产生通知")
+    void selfCollectIsNotNotified() {
+        long postId = publishedPost("标题");
+
+        service.collect(postId, Long.parseLong(AUTHOR));
+
+        assertThat(notifications.size()).isZero();
     }
 
     @Test
