@@ -28,7 +28,21 @@
         <!-- 未被 Spring Boot BOM 管理，显式锁定 -->
         <nimbus-jose-jwt.version>9.47</nimbus-jose-jwt.version>
         <springdoc.version>2.8.17</springdoc.version>
+        <!-- 与 Spring Boot 3.4.x 同 minor 构建的 Spring AI 版本；1.0.1+ 起基于 Boot 3.5 -->
+        <spring-ai.version>1.0.0</spring-ai.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <dependency>
@@ -60,6 +74,11 @@
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
             <version>${springdoc.version}</version>
+        </dependency>
+        <!-- MCP Server：通过 SSE 向本机 AI Agent 暴露只读工具（1.0.x 仅支持 SSE） -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

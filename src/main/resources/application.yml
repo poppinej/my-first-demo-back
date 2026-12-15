@@ -1,6 +1,18 @@
 spring:
   application:
     name: ${APP_NAME:learn-app}
+  # MCP Server：SSE 端点保留默认 /sse 与 /mcp/message（不属于 /api/**）；仅声明 tools 能力
+  ai:
+    mcp:
+      server:
+        name: wanderchina-mcp
+        version: ${APP_VERSION:0.0.1-SNAPSHOT}
+        type: SYNC
+        capabilities:
+          tool: true
+          resource: false
+          prompt: false
+          completion: false
   # 排行榜缓存连接；缓存不可用时端点自动降级读数据库（ADR-0012）
   data:
     redis:
