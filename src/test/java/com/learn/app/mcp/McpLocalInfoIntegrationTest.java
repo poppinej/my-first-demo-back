@@ -48,6 +48,9 @@ class McpLocalInfoIntegrationTest {
             assertThat(init.capabilities().resources()).isNull();
             assertThat(init.capabilities().prompts()).isNull();
             assertThat(init.capabilities().completions()).isNull();
+            assertThat(init.capabilities().experimental()).isNull();
+            // MCP Java SDK 0.10.0 默认携带 logging 能力，无配置可关闭
+            assertThat(init.capabilities().logging()).isNotNull();
 
             McpSchema.ListToolsResult list = client.listTools();
             McpSchema.Tool tool =
