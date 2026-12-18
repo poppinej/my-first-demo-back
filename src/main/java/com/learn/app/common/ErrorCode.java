@@ -19,7 +19,8 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED(40500, "不支持的请求方法", HttpStatus.METHOD_NOT_ALLOWED),
     UNSUPPORTED_MEDIA_TYPE(41500, "仅支持 application/json 请求", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
     LOCKED(42300, "尝试次数过多，请稍后再试", HttpStatus.LOCKED),
-    INTERNAL_ERROR(50000, "服务器内部错误", HttpStatus.INTERNAL_SERVER_ERROR);
+    INTERNAL_ERROR(50000, "服务器内部错误", HttpStatus.INTERNAL_SERVER_ERROR),
+    ASSISTANT_UNAVAILABLE(50300, "AI 助手暂时不可用，请稍后再试", HttpStatus.SERVICE_UNAVAILABLE);
 
     private final int code;
     private final String message;

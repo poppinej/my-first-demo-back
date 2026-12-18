@@ -1,5 +1,6 @@
 package com.learn.app.common;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -161,6 +163,31 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.data").doesNotExist())
                 .andExpect(content().string(not(containsString("PostEntity"))))
                 .andExpect(content().string(not(containsString("OptimisticLocking"))));
+    }
+
+    @Test
+    @DisplayName("AI 助手不可用返回 503 与 50300，且 data 为空")
+    void assistantUnavailableMapsToServiceUnavailable() throws Exception {
+        mockMvc.perform(get("/api/probe/assistant-unavailable"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value(50300))
+                .andExpect(jsonPath("$.message").value("AI 助手暂时不可用，请稍后再试"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("50300 段位与 HTTP 503 一致，且全部错误码前三位于状态一致")
+    void assistantUnavailableCodeMatchesServiceUnavailableStatus() {
+        assertThat(ErrorCode.ASSISTANT_UNAVAILABLE.code()).isEqualTo(50300);
+        assertThat(ErrorCode.ASSISTANT_UNAVAILABLE.status())
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        for (ErrorCode errorCode : ErrorCode.values()) {
+            assertThat(errorCode.code() / 100)
+                    .as(
+                            "错误码 %s（%d）的段位应与 HTTP %d 一致",
+                            errorCode, errorCode.code(), errorCode.status().value())
+                    .isEqualTo(errorCode.status().value());
+        }
     }
 
     @Test

@@ -1,8 +1,15 @@
 spring:
   application:
     name: ${APP_NAME:learn-app}
-  # MCP Server：SSE 端点保留默认 /sse 与 /mcp/message（不属于 /api/**）；仅声明 tools 能力
+  # AI 助手模型接入：OpenAI 兼容端点，默认阿里云百炼千问（AI_BASE_URL 不带尾部 /v1，Spring AI 会拼接 /v1/chat/completions）
   ai:
+    openai:
+      base-url: ${AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
+      api-key: ${app.assistant.api-key}
+      chat:
+        options:
+          model: ${AI_MODEL:qwen-plus}
+    # MCP Server：SSE 端点保留默认 /sse 与 /mcp/message（不属于 /api/**）；仅声明 tools 能力
     mcp:
       server:
         name: wanderchina-mcp
@@ -58,3 +65,7 @@ app:
       resend-cooldown: ${AUTH_RESEND_COOLDOWN:60s}
       max-attempts: ${AUTH_MAX_ATTEMPTS:5}
       mailbox-capacity: ${AUTH_MAILBOX_CAPACITY:50}
+  assistant:
+    # 唯一来源：部署环境注入 AI_API_KEY。留空即启动失败，不会退化成占位值。
+    api-key: ${AI_API_KEY:}
+    context-window-size: ${ASSISTANT_CONTEXT_WINDOW_SIZE:20}

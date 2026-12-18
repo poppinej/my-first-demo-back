@@ -80,7 +80,9 @@ class ApiDocProbeTest {
                         "/api/notifications",
                         "/api/notifications/read-all",
                         "/api/notifications/unread-count",
-                        "/api/notifications/{id}/read");
+                        "/api/notifications/{id}/read",
+                        "/api/assistant/chat",
+                        "/api/assistant/conversations/latest");
     }
 
     @Test

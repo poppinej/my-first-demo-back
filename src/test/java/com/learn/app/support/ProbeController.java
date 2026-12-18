@@ -60,6 +60,11 @@ public class ProbeController {
         throw new BusinessException(ErrorCode.COMMENT_FORBIDDEN);
     }
 
+    @GetMapping("/assistant-unavailable")
+    public ApiResponse<Void> assistantUnavailable() {
+        throw new BusinessException(ErrorCode.ASSISTANT_UNAVAILABLE);
+    }
+
     @GetMapping("/boom")
     public ApiResponse<Void> boom() {
         throw new IllegalStateException("boom: select * from user_secret");

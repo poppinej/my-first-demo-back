@@ -11,3 +11,6 @@ spring:
 app:
   ranking-cache:
     enabled: false
+  assistant:
+    # 占位密钥：仅用于 Spring AI 自动配置装配模型，测试不访问外网
+    api-key: test-key
