@@ -107,7 +107,9 @@ class NotificationControllerTest {
         assertThat(keys(first)).isEqualTo(NOTIFICATION_KEYS);
         assertThat(first.get("read").asBoolean()).isFalse();
         assertThat(first.get("readAt").isNull()).isTrue();
-        assertThat(first.get("createdAt").asText()).isEqualTo("2026-01-01T00:00:00.123Z");
+        // created_at 由数据库 CURRENT_TIMESTAMP(3) 默认值写入，只校验契约时间格式
+        assertThat(first.get("createdAt").asText())
+                .matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z");
         assertThat(first.get("actorId").asText()).isEqualTo(actor.userId());
         assertThat(first.get("actorName").asText()).isEqualTo(fallbackName(actor.userId()));
         assertThat(first.get("actorAvatar").isNull()).isTrue();

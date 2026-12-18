@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.learn.app.entity.NotificationEntity;
 import com.learn.app.entity.NotificationType;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -132,12 +134,12 @@ class JpaNotificationStoreTest {
         assertThat(notifications.markAllRead(RECIPIENT, markedAt.plusSeconds(60))).isZero();
         assertThat(notifications.countUnread(RECIPIENT)).isZero();
 
-        List<Instant> readAts =
+        List<LocalDateTime> readAts =
                 jdbc.queryForList(
                         "SELECT read_at FROM notifications WHERE recipient_id = ?",
-                        Instant.class,
+                        LocalDateTime.class,
                         RECIPIENT);
-        assertThat(readAts).containsOnly(markedAt);
+        assertThat(readAts).containsOnly(LocalDateTime.ofInstant(markedAt, ZoneOffset.UTC));
     }
 
     @Test

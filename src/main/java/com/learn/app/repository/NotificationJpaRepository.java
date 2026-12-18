@@ -39,10 +39,10 @@ public interface NotificationJpaRepository extends JpaRepository<NotificationEnt
     Optional<NotificationEntity> findOwned(
             @Param("id") long id, @Param("recipientId") long recipientId);
 
-    /** 单条标读：只改未读行，已读行的 {@code read_at} 不被改写。 */
+    /** 单条标读：只改未读行，已读行的 {@code read_at} 不被改写；批量更新绕过 JPA 时同步自增乐观锁版本。 */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
-            "UPDATE NotificationEntity n SET n.readAt = :readAt"
+            "UPDATE NotificationEntity n SET n.readAt = :readAt, n.version = n.version + 1"
                     + " WHERE n.id = :id AND n.recipientId = :recipientId"
                     + " AND n.deletedAt IS NULL AND n.readAt IS NULL")
     int markRead(
@@ -50,10 +50,10 @@ public interface NotificationJpaRepository extends JpaRepository<NotificationEnt
             @Param("recipientId") long recipientId,
             @Param("readAt") Instant readAt);
 
-    /** 全部标读：单条 UPDATE，返回受影响行数即本次改变状态的条数。 */
+    /** 全部标读：单条 UPDATE，返回受影响行数即本次改变状态的条数；同步自增乐观锁版本。 */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
-            "UPDATE NotificationEntity n SET n.readAt = :readAt"
+            "UPDATE NotificationEntity n SET n.readAt = :readAt, n.version = n.version + 1"
                     + " WHERE n.recipientId = :recipientId"
                     + " AND n.deletedAt IS NULL AND n.readAt IS NULL")
     int markAllRead(@Param("recipientId") long recipientId, @Param("readAt") Instant readAt);

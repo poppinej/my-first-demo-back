@@ -76,7 +76,11 @@ class ApiDocProbeTest {
                         "/api/posts/{id}/collect",
                         "/api/posts/{id}/comments",
                         "/api/comments/{commentId}",
-                        "/api/me/collections");
+                        "/api/me/collections",
+                        "/api/notifications",
+                        "/api/notifications/read-all",
+                        "/api/notifications/unread-count",
+                        "/api/notifications/{id}/read");
     }
 
     @Test
