@@ -1,6 +1,10 @@
 spring:
   application:
     name: ${APP_NAME:learn-app}
+  # Chroma 自动配置被排除：其 getCollection 对「集合不存在」误判（does not exists vs Chroma 1.x 的 does not exist），
+  # 集合未创建时启动即失败；改由 AssistantRagConfig 懒初始化（ADR-0014）
+  autoconfigure:
+    exclude: org.springframework.ai.vectorstore.chroma.autoconfigure.ChromaVectorStoreAutoConfiguration
   # AI 助手模型接入：OpenAI 兼容端点，默认阿里云百炼千问（AI_BASE_URL 不带尾部 /v1，Spring AI 会拼接 /v1/chat/completions）
   ai:
     openai:
@@ -9,6 +13,20 @@ spring:
       chat:
         options:
           model: ${AI_MODEL:qwen-plus}
+      # 知识库 Embedding：复用同一 base-url 与 api-key（AI_API_KEY）；默认 text-embedding-v4（1024 维，单批最多 10 条）
+      embedding:
+        options:
+          model: ${AI_EMBEDDING_MODEL:text-embedding-v4}
+    # 知识库向量存储：Chroma API v2（需 Chroma >= 0.6，选 1.x）；集合由应用首次使用时创建（hnsw:space=cosine）
+    vectorstore:
+      chroma:
+        initialize-schema: false
+        tenant-name: ${CHROMA_TENANT:default_tenant}
+        database-name: ${CHROMA_DATABASE:default_database}
+        collection-name: ${CHROMA_COLLECTION:wanderchina_knowledge}
+        client:
+          host: ${CHROMA_HOST:http://localhost}
+          port: ${CHROMA_PORT:8000}
     # MCP Server：SSE 端点保留默认 /sse 与 /mcp/message（不属于 /api/**）；仅声明 tools 能力
     mcp:
       server:
@@ -69,3 +87,9 @@ app:
     # 唯一来源：部署环境注入 AI_API_KEY。留空即启动失败，不会退化成占位值。
     api-key: ${AI_API_KEY:}
     context-window-size: ${ASSISTANT_CONTEXT_WINDOW_SIZE:20}
+    # 知识库检索（RAG）：关闭后不检索、不索引、不连 Chroma，聊天回到无 RAG 行为（ADR-0014）
+    rag-enabled: ${ASSISTANT_RAG_ENABLED:true}
+    rag-top-k: ${ASSISTANT_RAG_TOP_K:5}
+    rag-similarity-threshold: ${ASSISTANT_RAG_SIMILARITY_THRESHOLD:0.5}
+    rag-max-item-chars: ${ASSISTANT_RAG_MAX_ITEM_CHARS:800}
+    rag-max-total-chars: ${ASSISTANT_RAG_MAX_TOTAL_CHARS:3000}

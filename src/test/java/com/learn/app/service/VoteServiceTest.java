@@ -10,6 +10,7 @@ import com.learn.app.entity.NotificationEntity;
 import com.learn.app.entity.NotificationType;
 import com.learn.app.entity.VoteType;
 import com.learn.app.support.FakeActorProfileStore;
+import com.learn.app.support.FakeKnowledgeIndexer;
 import com.learn.app.support.FakeNotificationStore;
 import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
@@ -40,7 +41,12 @@ class VoteServiceTest {
         clock = new MutableClock(NOW);
         votes = new FakeVoteStore(clock);
         notifications = new FakeNotificationStore(clock);
-        posts = new PostService(new FakePostStore(clock), new FakePostStatsQuery(), clock);
+        posts =
+                new PostService(
+                        new FakePostStore(clock),
+                        new FakePostStatsQuery(),
+                        clock,
+                        new FakeKnowledgeIndexer());
         service =
                 new VoteService(
                         votes,

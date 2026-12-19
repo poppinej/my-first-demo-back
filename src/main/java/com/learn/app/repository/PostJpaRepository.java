@@ -1,7 +1,9 @@
 package com.learn.app.repository;
 
 import com.learn.app.entity.PostEntity;
+import com.learn.app.entity.PostStatus;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -88,4 +90,16 @@ public interface PostJpaRepository extends JpaRepository<PostEntity, Long> {
             nativeQuery = true)
     List<Long> findPublishedIdsByComments(
             @Param("tag") String tag, @Param("size") int size, @Param("offset") long offset);
+
+    /** 知识索引/检索回表：按 id 批量取已发布且未软删除的帖子，发布时间降序 + id 升序。 */
+    @Query(
+            """
+            SELECT p FROM PostEntity p
+            WHERE p.id IN :ids
+              AND p.status = :status
+              AND p.deletedAt IS NULL
+            ORDER BY p.publishedAt DESC, p.id ASC
+            """)
+    List<PostEntity> findPublishedByIds(
+            @Param("ids") Collection<Long> ids, @Param("status") PostStatus status);
 }

@@ -19,8 +19,11 @@ import com.learn.app.entity.AssistantMessageRole;
 import com.learn.app.repository.AssistantStore;
 import com.learn.app.service.AssistantPromptMessage;
 import com.learn.app.service.AssistantPrompts;
+import com.learn.app.service.KnowledgeItem;
+import com.learn.app.service.KnowledgeKind;
 import com.learn.app.support.AuthUserFixtures;
 import com.learn.app.support.FakeAssistantModelGateway;
+import com.learn.app.support.FakeKnowledgeRetriever;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -63,7 +66,7 @@ class AssistantControllerTest {
     private static final Set<String> ENVELOPE_KEYS = Set.of("code", "message", "data");
     private static final Set<String> MESSAGE_KEYS = Set.of("id", "role", "content", "createdAt");
 
-    /** 用确定性替身顶替真实模型网关；容器中另一个 {@code AssistantModelGateway} bean 由 {@code @Primary} 让位。 */
+    /** 用确定性替身顶替真实模型网关与知识检索器；容器中对应的真实 bean 由 {@code @Primary} 让位。 */
     @TestConfiguration
     static class FakeGatewayConfig {
 
@@ -72,6 +75,12 @@ class AssistantControllerTest {
         FakeAssistantModelGateway fakeAssistantModelGateway() {
             return new FakeAssistantModelGateway();
         }
+
+        @Bean
+        @Primary
+        FakeKnowledgeRetriever fakeKnowledgeRetriever() {
+            return new FakeKnowledgeRetriever();
+        }
     }
 
     @Autowired private MockMvc mockMvc;
@@ -79,6 +88,7 @@ class AssistantControllerTest {
     @Autowired private PasswordService passwords;
     @Autowired private TokenService tokens;
     @Autowired private FakeAssistantModelGateway gateway;
+    @Autowired private FakeKnowledgeRetriever retriever;
     @Autowired private AssistantStore store;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -86,6 +96,7 @@ class AssistantControllerTest {
     @BeforeEach
     void resetGateway() {
         gateway.reset();
+        retriever.reset();
     }
 
     // ---- 鉴权与媒体类型 ----
@@ -303,6 +314,34 @@ class AssistantControllerTest {
         assertThat(request.get(0).content()).isEqualTo(AssistantPrompts.SYSTEM_PROMPT);
         assertThat(request.get(1).role()).isEqualTo(AssistantPromptMessage.Role.USER);
         assertThat(request.get(1).content()).isEqualTo("你好");
+    }
+
+    @Test
+    @DisplayName("知识检索命中：网关首条系统消息含资料块与来源名，SSE 与落库助手正文不含资料块")
+    void chatInjectsRetrievedKnowledgeIntoSystemPrompt() throws Exception {
+        Account active = account(UserStatus.ACTIVE);
+        retriever.respondWith(
+                new KnowledgeItem(
+                        KnowledgeKind.ATTRACTION, "故宫博物院（北京）", "景点：故宫博物院\n开放时间：08:30-17:00"));
+        gateway.respondWithChunks("推荐故宫");
+
+        MvcResult started = perform(chatRequest(null, "北京去哪玩"), active);
+        List<JsonNode> events = sseEvents(started);
+
+        assertThat(events.get(0).get("type").asText()).isEqualTo("meta");
+        assertThat(events.get(events.size() - 1).get("type").asText()).isEqualTo("done");
+        List<AssistantPromptMessage> request = gateway.lastRequest();
+        assertThat(request.get(0).role()).isEqualTo(AssistantPromptMessage.Role.SYSTEM);
+        assertThat(request.get(0).content())
+                .startsWith(AssistantPrompts.SYSTEM_PROMPT + "\n\n")
+                .contains("【平台知识资料】", "[景点] 故宫博物院（北京）");
+        assertThat(request.get(1))
+                .isEqualTo(new AssistantPromptMessage(AssistantPromptMessage.Role.USER, "北京去哪玩"));
+        long conversationId = Long.parseLong(events.get(0).get("conversationId").asText());
+        List<AssistantMessageEntity> stored = store.findRecentMessages(conversationId, 10);
+        assertThat(stored).hasSize(2);
+        assertThat(stored.get(1).getRole()).isEqualTo(AssistantMessageRole.ASSISTANT);
+        assertThat(stored.get(1).getContent()).isEqualTo("推荐故宫").doesNotContain("【平台知识资料】");
     }
 
     @Test

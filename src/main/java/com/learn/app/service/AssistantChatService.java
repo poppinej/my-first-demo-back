@@ -53,16 +53,19 @@ public class AssistantChatService {
     private final AssistantModelGateway gateway;
     private final AssistantProperties properties;
     private final Clock clock;
+    private final KnowledgeRetriever retriever;
 
     public AssistantChatService(
             AssistantStore store,
             AssistantModelGateway gateway,
             AssistantProperties properties,
-            Clock clock) {
+            Clock clock,
+            KnowledgeRetriever retriever) {
         this.store = store;
         this.gateway = gateway;
         this.properties = properties;
         this.clock = clock;
+        this.retriever = retriever;
     }
 
     /**
@@ -70,18 +73,18 @@ public class AssistantChatService {
      *
      * @param userId 调用方用户标识（流完成后落库助手回复与更新会话活跃时间时需要）
      * @param conversationId 本轮所属会话标识
-     * @param promptMessages 送入模型的完整消息列表：首项为系统提示词，其后为窗口消息正序
+     * @param windowMessages 窗口消息正序（不含系统提示词）；发送时由 {@link AssistantChatService#stream} 检索资料并组装系统提示词
      */
     public record PreparedTurn(
-            long userId, long conversationId, List<AssistantPromptMessage> promptMessages) {
+            long userId, long conversationId, List<AssistantPromptMessage> windowMessages) {
 
         public PreparedTurn {
-            promptMessages = List.copyOf(promptMessages);
+            windowMessages = List.copyOf(windowMessages);
         }
     }
 
     /**
-     * 建流前同步准备（单事务）：校验请求、确认会话归属、按需新建会话、落库用户消息、更新会话活跃时间并组装提示词窗口。
+     * 建流前同步准备（单事务）：校验请求、确认会话归属、按需新建会话、落库用户消息、更新会话活跃时间并读取窗口消息（不含系统提示词）。
      *
      * <p>校验或归属失败时不写任何数据、不调用模型。
      */
@@ -135,16 +138,13 @@ public class AssistantChatService {
 
         List<AssistantMessageEntity> recentMessages =
                 store.findRecentMessages(resolvedConversationId, properties.contextWindowSize());
-        List<AssistantPromptMessage> promptMessages = new ArrayList<>(recentMessages.size() + 1);
-        promptMessages.add(
-                new AssistantPromptMessage(
-                        AssistantPromptMessage.Role.SYSTEM, AssistantPrompts.SYSTEM_PROMPT));
+        List<AssistantPromptMessage> windowMessages = new ArrayList<>(recentMessages.size());
         for (AssistantMessageEntity message : recentMessages) {
-            promptMessages.add(
+            windowMessages.add(
                     new AssistantPromptMessage(
                             toPromptRole(message.getRole()), message.getContent()));
         }
-        return new PreparedTurn(userId, resolvedConversationId, promptMessages);
+        return new PreparedTurn(userId, resolvedConversationId, windowMessages);
     }
 
     /**
@@ -152,6 +152,9 @@ public class AssistantChatService {
      *
      * <p>事件顺序：{@code meta} → 非空 {@code delta} → 正常完成时先落库助手消息再发 {@code done}；失败或空白输出发 {@code
      * error}。取消、超时或发送异常时取消模型订阅且不落库助手消息。
+     *
+     * <p>{@code meta} 发送成功后做知识检索（失败降级为无资料块并 warn），再以 {@code [systemPromptWithKnowledge] +
+     * windowMessages} 调用网关；资料块不落库。
      */
     public void stream(PreparedTurn prepared, SseEmitter emitter) {
         AtomicBoolean terminated = new AtomicBoolean(false);
@@ -176,7 +179,7 @@ public class AssistantChatService {
 
         StringBuilder accumulated = new StringBuilder();
         Disposable disposable =
-                gateway.stream(prepared.promptMessages())
+                gateway.stream(assemblePromptMessages(prepared))
                         .publishOn(Schedulers.boundedElastic())
                         .subscribe(
                                 chunk -> {
@@ -207,6 +210,27 @@ public class AssistantChatService {
         if (terminated.get()) {
             disposable.dispose();
         }
+    }
+
+    private List<AssistantPromptMessage> assemblePromptMessages(PreparedTurn prepared) {
+        List<KnowledgeItem> knowledge;
+        try {
+            knowledge = retriever.retrieve(prepared.windowMessages());
+        } catch (RuntimeException ex) {
+            log.warn(
+                    "assistant-rag 检索失败，已降级为无知识注入: conversationId={}, error={}",
+                    prepared.conversationId(),
+                    ex.getClass().getSimpleName());
+            knowledge = List.of();
+        }
+        List<AssistantPromptMessage> messages =
+                new ArrayList<>(prepared.windowMessages().size() + 1);
+        messages.add(
+                new AssistantPromptMessage(
+                        AssistantPromptMessage.Role.SYSTEM,
+                        AssistantPrompts.systemPromptWithKnowledge(knowledge)));
+        messages.addAll(prepared.windowMessages());
+        return messages;
     }
 
     private void completeTurn(

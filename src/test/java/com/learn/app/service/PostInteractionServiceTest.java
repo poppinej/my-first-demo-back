@@ -11,6 +11,7 @@ import com.learn.app.dto.PostPageResponse;
 import com.learn.app.entity.VoteType;
 import com.learn.app.support.FakeActorProfileStore;
 import com.learn.app.support.FakeCollectStore;
+import com.learn.app.support.FakeKnowledgeIndexer;
 import com.learn.app.support.FakeNotificationStore;
 import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
@@ -48,7 +49,7 @@ class PostInteractionServiceTest {
         voteStore = new FakeVoteStore(clock);
         collectStore = new FakeCollectStore(clock, postStore);
         stats = new FakePostStatsQuery();
-        posts = new PostService(postStore, stats, clock);
+        posts = new PostService(postStore, stats, clock, new FakeKnowledgeIndexer());
         NotificationService notifications =
                 new NotificationService(
                         new FakeNotificationStore(clock), new FakeActorProfileStore(), clock);

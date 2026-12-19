@@ -3,6 +3,7 @@ package com.learn.app.repository;
 import com.learn.app.entity.AttractionEntity;
 import com.learn.app.entity.AttractionStatus;
 import com.learn.app.entity.AttractionTopic;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
@@ -85,4 +86,31 @@ public interface AttractionJpaRepository extends JpaRepository<AttractionEntity,
             @Param("status") AttractionStatus status,
             @Param("city") String city,
             @Param("topic") AttractionTopic topic);
+
+    /** 知识索引分页：与列表同一套可见性（含城市未软删），评分降序 + id 升序；join 城市取城市名用于模板化。 */
+    @Query(
+            """
+            SELECT a, c FROM AttractionEntity a, CityEntity c
+            WHERE c.id = a.cityId
+              AND c.deletedAt IS NULL
+              AND a.status = :status
+              AND a.deletedAt IS NULL
+            ORDER BY a.rating DESC, a.id ASC
+            """)
+    List<Object[]> findVisibleForKnowledge(
+            @Param("status") AttractionStatus status, Pageable pageable);
+
+    /** 知识检索回表：按 id 批量取当前可见景点（含城市名），不可见行不返回。 */
+    @Query(
+            """
+            SELECT a, c FROM AttractionEntity a, CityEntity c
+            WHERE c.id = a.cityId
+              AND c.deletedAt IS NULL
+              AND a.status = :status
+              AND a.deletedAt IS NULL
+              AND a.id IN :ids
+            ORDER BY a.rating DESC, a.id ASC
+            """)
+    List<Object[]> findVisibleByIds(
+            @Param("status") AttractionStatus status, @Param("ids") Collection<Long> ids);
 }

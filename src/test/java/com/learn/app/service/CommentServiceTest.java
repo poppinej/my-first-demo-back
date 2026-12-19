@@ -14,6 +14,7 @@ import com.learn.app.entity.NotificationEntity;
 import com.learn.app.entity.NotificationType;
 import com.learn.app.support.FakeActorProfileStore;
 import com.learn.app.support.FakeCommentStore;
+import com.learn.app.support.FakeKnowledgeIndexer;
 import com.learn.app.support.FakeNotificationStore;
 import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
@@ -46,7 +47,9 @@ class CommentServiceTest {
         clock = new MutableClock(NOW);
         postStore = new FakePostStore(clock);
         comments = new FakeCommentStore(clock);
-        posts = new PostService(postStore, new FakePostStatsQuery(), clock);
+        posts =
+                new PostService(
+                        postStore, new FakePostStatsQuery(), clock, new FakeKnowledgeIndexer());
         notifications = new FakeNotificationStore(clock);
         service =
                 new CommentService(

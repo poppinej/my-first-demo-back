@@ -25,6 +25,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -42,14 +44,19 @@ public class PostService {
     private static final DateTimeFormatter TIMESTAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
+    private static final Logger log = LoggerFactory.getLogger(PostService.class);
+
     private final PostStore store;
     private final PostStatsQuery stats;
     private final Clock clock;
+    private final KnowledgeIndexer indexer;
 
-    public PostService(PostStore store, PostStatsQuery stats, Clock clock) {
+    public PostService(
+            PostStore store, PostStatsQuery stats, Clock clock, KnowledgeIndexer indexer) {
         this.store = store;
         this.stats = stats;
         this.clock = clock;
+        this.indexer = indexer;
     }
 
     public PostDetailResponse create(PostCreateRequest request, String subject) {
@@ -61,7 +68,9 @@ public class PostService {
         post.setCoverImage(request.coverImage());
         post.setTags(distinctTags(request.tags()));
         applyStatus(post, request.status() == null ? PostStatus.DRAFT : statusOf(request.status()));
-        return toDetail(store.insert(post));
+        PostEntity created = store.insert(post);
+        refreshIndex(created.getId());
+        return toDetail(created);
     }
 
     /**
@@ -98,7 +107,9 @@ public class PostService {
         post.setTags(tags);
         applyStatus(post, status);
 
-        return toDetail(store.update(post));
+        PostEntity updated = store.update(post);
+        refreshIndex(updated.getId());
+        return toDetail(updated);
     }
 
     /**
@@ -109,6 +120,19 @@ public class PostService {
     public void delete(long id, String subject) {
         requireAuthor(id, authorId(subject));
         store.markDeleted(id, clock.instant());
+        refreshIndex(id);
+    }
+
+    /** 写路径增量刷新知识索引：尽力而为，失败只记告警（仅异常类名），不影响帖子写入与返回。 */
+    private void refreshIndex(long postId) {
+        try {
+            indexer.refreshPost(postId);
+        } catch (RuntimeException ex) {
+            log.warn(
+                    "assistant-rag 帖子索引同步失败，已跳过: postId={}, error={}",
+                    postId,
+                    ex.getClass().getSimpleName());
+        }
     }
 
     /**

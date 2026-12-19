@@ -1,5 +1,5 @@
 # 测试专用覆盖。classpath:/config/ 的优先级高于 classpath:/，因此本文件与主 application.yml
-# 合并生效：只覆盖数据源、Flyway 开关与排行榜缓存开关，不复制其余 app.* 配置，避免两处漂移。
+# 合并生效：只覆盖数据源、Flyway 开关、排行榜缓存开关与助手 RAG 开关，不复制其余 app.* 配置，避免两处漂移。
 spring:
   datasource:
     url: ${DB_TEST_URL:jdbc:mysql://localhost:3306/wanderchina_test?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true}
@@ -14,3 +14,5 @@ app:
   assistant:
     # 占位密钥：仅用于 Spring AI 自动配置装配模型，测试不访问外网
     api-key: test-key
+    # 测试环境关闭 RAG：不装配真实 Chroma/Embedding 客户端（ADR-0014）
+    rag-enabled: false

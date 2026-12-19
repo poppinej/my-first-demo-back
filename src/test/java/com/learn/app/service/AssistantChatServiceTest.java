@@ -3,6 +3,10 @@ package com.learn.app.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.learn.app.common.BusinessException;
 import com.learn.app.common.ErrorCode;
 import com.learn.app.common.FieldViolation;
@@ -16,6 +20,7 @@ import com.learn.app.entity.AssistantMessageEntity;
 import com.learn.app.entity.AssistantMessageRole;
 import com.learn.app.support.FakeAssistantModelGateway;
 import com.learn.app.support.FakeAssistantStore;
+import com.learn.app.support.FakeKnowledgeRetriever;
 import com.learn.app.support.MutableClock;
 import com.learn.app.support.RecordingSseEmitter;
 import java.io.IOException;
@@ -30,6 +35,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
@@ -47,6 +53,7 @@ class AssistantChatServiceTest {
     private MutableClock clock;
     private FakeAssistantStore store;
     private FakeAssistantModelGateway gateway;
+    private FakeKnowledgeRetriever retriever;
     private AssistantChatService service;
 
     @BeforeEach
@@ -54,9 +61,14 @@ class AssistantChatServiceTest {
         clock = new MutableClock(NOW);
         store = new FakeAssistantStore(clock);
         gateway = new FakeAssistantModelGateway();
+        retriever = new FakeKnowledgeRetriever();
         service =
                 new AssistantChatService(
-                        store, gateway, new AssistantProperties("test-key", 20), clock);
+                        store,
+                        gateway,
+                        new AssistantProperties("test-key", 20, true, 5, 0.5, 800, 3000),
+                        clock,
+                        retriever);
     }
 
     @Test
@@ -84,7 +96,7 @@ class AssistantChatServiceTest {
     }
 
     @Test
-    @DisplayName("trim 后恰好 500 字符：通过校验，落库 trim 后正文并组装系统提示词加用户消息")
+    @DisplayName("trim 后恰好 500 字符：通过校验，落库 trim 后正文，窗口仅含本次用户消息")
     void acceptsContentOfExactly500AfterTrim() {
         String body = "a".repeat(500);
 
@@ -101,12 +113,10 @@ class AssistantChatServiceTest {
         assertThat(userMessage.getRole()).isEqualTo(AssistantMessageRole.USER);
         assertThat(userMessage.getContent()).isEqualTo(body);
 
-        List<AssistantPromptMessage> prompt = prepared.promptMessages();
-        assertThat(prompt).hasSize(2);
-        assertThat(prompt.get(0).role()).isEqualTo(AssistantPromptMessage.Role.SYSTEM);
-        assertThat(prompt.get(0).content()).isEqualTo(AssistantPrompts.SYSTEM_PROMPT);
-        assertThat(prompt.get(1).role()).isEqualTo(AssistantPromptMessage.Role.USER);
-        assertThat(prompt.get(1).content()).isEqualTo(body);
+        List<AssistantPromptMessage> window = prepared.windowMessages();
+        assertThat(window).hasSize(1);
+        assertThat(window.get(0).role()).isEqualTo(AssistantPromptMessage.Role.USER);
+        assertThat(window.get(0).content()).isEqualTo(body);
         assertThat(gateway.callCount()).isZero();
     }
 
@@ -246,12 +256,13 @@ class AssistantChatServiceTest {
         assertThat(emitter.isCompleted()).isTrue();
         assertThat(emitter.error()).isNull();
         assertThat(gateway.callCount()).isEqualTo(1);
-        assertThat(gateway.lastRequest()).isEqualTo(prepared.promptMessages());
-        assertThat(prepared.promptMessages().get(0))
+        assertThat(prepared.windowMessages())
+                .containsExactly(
+                        new AssistantPromptMessage(AssistantPromptMessage.Role.USER, "你好"));
+        assertThat(gateway.lastRequest())
                 .isEqualTo(
-                        new AssistantPromptMessage(
-                                AssistantPromptMessage.Role.SYSTEM,
-                                AssistantPrompts.SYSTEM_PROMPT));
+                        withSystemPrompt(
+                                AssistantPrompts.SYSTEM_PROMPT, prepared.windowMessages()));
         assertThat(store.findRecentMessages(conversation.getId(), 10))
                 .extracting(AssistantMessageEntity::getContent)
                 .containsExactly("你好", "你好，旅行者");
@@ -336,7 +347,7 @@ class AssistantChatServiceTest {
         assertThat(request.subList(1, 21))
                 .extracting(AssistantPromptMessage::role)
                 .containsExactlyElementsOf(expectedRoles);
-        assertThat(prepared.promptMessages()).isEqualTo(request);
+        assertThat(prepared.windowMessages()).isEqualTo(request.subList(1, 21));
         assertThat(store.findRecentMessages(conversation.getId(), 100)).hasSize(27);
     }
 
@@ -345,7 +356,11 @@ class AssistantChatServiceTest {
     void clipsPromptToConfiguredWindow() throws Exception {
         AssistantChatService configured =
                 new AssistantChatService(
-                        store, gateway, new AssistantProperties("test-key", 5), clock);
+                        store,
+                        gateway,
+                        new AssistantProperties("test-key", 5, true, 5, 0.5, 800, 3000),
+                        clock,
+                        retriever);
         AssistantConversationEntity conversation = conversationFor(USER, NOW.minusSeconds(600));
         for (int index = 1; index <= 10; index++) {
             AssistantMessageRole role =
@@ -379,6 +394,114 @@ class AssistantChatServiceTest {
                         AssistantPromptMessage.Role.ASSISTANT,
                         AssistantPromptMessage.Role.USER);
         assertThat(store.findRecentMessages(conversation.getId(), 100)).hasSize(12);
+    }
+
+    @Test
+    @DisplayName("检索命中：网关首条系统消息含资料块与来源名，窗口组成与顺序不变，落库助手消息不含资料块")
+    void injectsKnowledgeIntoSystemPromptWhenRetrieverHits() throws Exception {
+        retriever.respondWith(
+                new KnowledgeItem(
+                        KnowledgeKind.ATTRACTION, "故宫博物院（北京）", "景点：故宫博物院\n开放时间：08:30-17:00"),
+                new KnowledgeItem(KnowledgeKind.POST, "北京三日游攻略", "标题：北京三日游攻略\n正文：第一天去故宫"));
+        gateway.respondWithChunks("推荐", "故宫博物院");
+        AssistantConversationEntity conversation = conversationFor(USER, NOW.minusSeconds(120));
+        insertMessage(conversation.getId(), AssistantMessageRole.USER, "早");
+        insertMessage(conversation.getId(), AssistantMessageRole.ASSISTANT, "早上好");
+        clock.advance(Duration.ofSeconds(30));
+
+        AssistantChatService.PreparedTurn prepared =
+                service.prepareTurn(USER, String.valueOf(conversation.getId()), "北京去哪玩");
+        RecordingSseEmitter emitter = new RecordingSseEmitter();
+        streamAndAwait(service, prepared, emitter);
+
+        List<AssistantPromptMessage> request = gateway.lastRequest();
+        AssistantPromptMessage system = request.get(0);
+        assertThat(system.role()).isEqualTo(AssistantPromptMessage.Role.SYSTEM);
+        assertThat(system.content()).startsWith(AssistantPrompts.SYSTEM_PROMPT + "\n\n");
+        assertThat(system.content())
+                .contains("【平台知识资料】", "[景点] 故宫博物院（北京）", "景点：故宫博物院", "[帖子] 北京三日游攻略", "正文：第一天去故宫");
+        List<AssistantPromptMessage> window = request.subList(1, request.size());
+        assertThat(window)
+                .extracting(AssistantPromptMessage::role)
+                .containsExactly(
+                        AssistantPromptMessage.Role.USER,
+                        AssistantPromptMessage.Role.ASSISTANT,
+                        AssistantPromptMessage.Role.USER);
+        assertThat(window)
+                .extracting(AssistantPromptMessage::content)
+                .containsExactly("早", "早上好", "北京去哪玩");
+        assertThat(prepared.windowMessages()).isEqualTo(window);
+        assertThat(retriever.calls()).hasSize(1);
+        assertThat(retriever.calls().get(0)).isEqualTo(prepared.windowMessages());
+
+        assertThat(store.messageCount()).isEqualTo(4);
+        AssistantMessageEntity savedAssistant = store.messages().get(store.messages().size() - 1);
+        assertThat(savedAssistant.getRole()).isEqualTo(AssistantMessageRole.ASSISTANT);
+        assertThat(savedAssistant.getContent()).isEqualTo("推荐故宫博物院").doesNotContain("【平台知识资料】");
+    }
+
+    @Test
+    @DisplayName("检索未命中：系统消息等于 SYSTEM_PROMPT，窗口消息按原顺序送入网关")
+    void keepsSystemPromptVerbatimWhenRetrieverReturnsNothing() throws Exception {
+        gateway.respondWithChunks("你好");
+        AssistantChatService.PreparedTurn prepared = service.prepareTurn(USER, null, "你好");
+        RecordingSseEmitter emitter = new RecordingSseEmitter();
+        streamAndAwait(service, prepared, emitter);
+
+        List<AssistantPromptMessage> request = gateway.lastRequest();
+        assertThat(request.get(0))
+                .isEqualTo(
+                        new AssistantPromptMessage(
+                                AssistantPromptMessage.Role.SYSTEM,
+                                AssistantPrompts.SYSTEM_PROMPT));
+        assertThat(request.subList(1, request.size())).isEqualTo(prepared.windowMessages());
+        assertThat(request.subList(1, request.size()))
+                .containsExactly(
+                        new AssistantPromptMessage(AssistantPromptMessage.Role.USER, "你好"));
+        assertThat(retriever.calls()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("检索抛异常：降级为无资料块仍依次发送 meta/delta/delta/done，落库正常，warn 不含异常消息")
+    void degradesToSystemPromptWhenRetrieverFails() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(AssistantChatService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            retriever.failWith(new IllegalStateException("chroma secret-detail"));
+            gateway.respondWithChunks("好的", "没问题");
+
+            AssistantChatService.PreparedTurn prepared = service.prepareTurn(USER, null, "问个问题");
+            RecordingSseEmitter emitter = new RecordingSseEmitter();
+            streamAndAwait(service, prepared, emitter);
+
+            assertThat(emitter.events())
+                    .extracting(AssistantStreamEvent::type)
+                    .containsExactly("meta", "delta", "delta", "done");
+            AssistantPromptMessage system = gateway.lastRequest().get(0);
+            assertThat(system)
+                    .isEqualTo(
+                            new AssistantPromptMessage(
+                                    AssistantPromptMessage.Role.SYSTEM,
+                                    AssistantPrompts.SYSTEM_PROMPT));
+            assertThat(system.content()).doesNotContain("【平台知识资料】");
+            assertThat(store.messageCount()).isEqualTo(2);
+            AssistantMessageEntity savedAssistant =
+                    store.messages().get(store.messages().size() - 1);
+            assertThat(savedAssistant.getRole()).isEqualTo(AssistantMessageRole.ASSISTANT);
+            assertThat(savedAssistant.getContent()).isEqualTo("好的没问题").doesNotContain("【平台知识资料】");
+            assertThat(appender.list)
+                    .anySatisfy(
+                            event -> {
+                                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                                assertThat(event.getFormattedMessage())
+                                        .contains("IllegalStateException")
+                                        .doesNotContain("chroma secret-detail");
+                            });
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     @Test
@@ -505,6 +628,7 @@ class AssistantChatServiceTest {
 
         service.stream(prepared, emitter);
 
+        assertThat(retriever.calls()).isEmpty();
         assertThat(gateway.callCount()).isZero();
         assertThat(emitter.events()).isEmpty();
         assertThat(emitter.isCompleted()).isFalse();
@@ -658,6 +782,14 @@ class AssistantChatServiceTest {
             throws InterruptedException {
         target.stream(prepared, emitter);
         assertThat(emitter.awaitTermination(Duration.ofSeconds(5))).isTrue();
+    }
+
+    private static List<AssistantPromptMessage> withSystemPrompt(
+            String systemPrompt, List<AssistantPromptMessage> windowMessages) {
+        List<AssistantPromptMessage> messages = new ArrayList<>(windowMessages.size() + 1);
+        messages.add(new AssistantPromptMessage(AssistantPromptMessage.Role.SYSTEM, systemPrompt));
+        messages.addAll(windowMessages);
+        return messages;
     }
 
     private BusinessException expectInvalidParam(

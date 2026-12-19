@@ -14,6 +14,7 @@ import com.learn.app.entity.PostEntity;
 import com.learn.app.entity.PostStatus;
 import com.learn.app.support.FakeActorProfileStore;
 import com.learn.app.support.FakeCollectStore;
+import com.learn.app.support.FakeKnowledgeIndexer;
 import com.learn.app.support.FakeNotificationStore;
 import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
@@ -47,7 +48,7 @@ class CollectServiceTest {
         postStore = new FakePostStore(clock);
         collects = new FakeCollectStore(clock, postStore);
         stats = new FakePostStatsQuery();
-        posts = new PostService(postStore, stats, clock);
+        posts = new PostService(postStore, stats, clock, new FakeKnowledgeIndexer());
         notifications = new FakeNotificationStore(clock);
         service =
                 new CollectService(

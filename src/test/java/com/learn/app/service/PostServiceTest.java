@@ -1,6 +1,7 @@
 package com.learn.app.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.learn.app.common.BusinessException;
@@ -12,6 +13,7 @@ import com.learn.app.dto.PostDetailResponse;
 import com.learn.app.dto.PostListItemResponse;
 import com.learn.app.dto.PostPageResponse;
 import com.learn.app.dto.PostUpdateRequest;
+import com.learn.app.support.FakeKnowledgeIndexer;
 import com.learn.app.support.FakePostStatsQuery;
 import com.learn.app.support.FakePostStore;
 import com.learn.app.support.MutableClock;
@@ -33,13 +35,15 @@ class PostServiceTest {
 
     private MutableClock clock;
     private FakePostStatsQuery stats;
+    private FakeKnowledgeIndexer indexer;
     private PostService service;
 
     @BeforeEach
     void setUp() {
         clock = new MutableClock(NOW);
         stats = new FakePostStatsQuery();
-        service = new PostService(new FakePostStore(clock), stats, clock);
+        indexer = new FakeKnowledgeIndexer();
+        service = new PostService(new FakePostStore(clock), stats, clock, indexer);
     }
 
     @Test
@@ -521,6 +525,36 @@ class PostServiceTest {
 
         assertThat(page.items()).extracting(PostListItemResponse::title).containsExactly("kept");
         assertThat(page.total()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("索引同步：创建、编辑、删除成功后调用 refreshPost(postId)")
+    void refreshesKnowledgeIndexAfterMutations() {
+        PostDetailResponse created =
+                service.create(create("标题", "正文", null, List.of(), "published"), AUTHOR);
+        long id = Long.parseLong(created.id());
+
+        service.update(id, patch(request -> request.setTitle("新标题")), AUTHOR);
+        service.delete(id, AUTHOR);
+
+        assertThat(indexer.refreshedPostIds()).containsExactly(id, id, id);
+    }
+
+    @Test
+    @DisplayName("索引同步：refreshPost 抛异常时创建、编辑、删除仍成功")
+    void keepsMutationsSucceedingWhenIndexRefreshFails() {
+        indexer.failWith(new IllegalStateException("chroma down"));
+
+        PostDetailResponse created =
+                service.create(create("标题", "正文", null, List.of(), "published"), AUTHOR);
+        long id = Long.parseLong(created.id());
+        PostDetailResponse updated =
+                service.update(id, patch(request -> request.setTitle("新标题")), AUTHOR);
+
+        assertThat(created.status()).isEqualTo("published");
+        assertThat(updated.title()).isEqualTo("新标题");
+        assertThatCode(() -> service.delete(id, AUTHOR)).doesNotThrowAnyException();
+        assertThat(indexer.refreshedPostIds()).isEmpty();
     }
 
     private PostDetailResponse publishedPost(String title) {
